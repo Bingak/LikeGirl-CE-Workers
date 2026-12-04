@@ -1908,7 +1908,6 @@ const addLoversMarkers = (map, lovers) => {
 
         marker.on('click', (ev) => {
             noteMapCardTap();
-            if (ev && ev.originEvent && ev.originEvent.stopPropagation) ev.originEvent.stopPropagation();
             openLoverCard(marker, currentLover, otherLover, coords);
         });
 
@@ -2424,7 +2423,6 @@ const addFootprintMarkers = (map, markersData) => {
 
         marker.on('click', (ev) => {
             noteMapCardTap();
-            if (ev && ev.originEvent && ev.originEvent.stopPropagation) ev.originEvent.stopPropagation();
             // 如果点击同一个标记，关闭卡片
             if (currentMarker === marker) {
                 infoWindow.close();
@@ -3057,7 +3055,6 @@ const addAlbumMarkers = (map, albumsData) => {
 
         marker.on('click', (ev) => {
             noteMapCardTap();
-            if (ev && ev.originEvent && ev.originEvent.stopPropagation) ev.originEvent.stopPropagation();
             if (currentMarker === marker) {
                 infoWindow.close();
                 currentMarker = null;
@@ -3494,7 +3491,6 @@ const addEventMarkers = (map, eventsData) => {
 
         marker.on('click', (ev) => {
             noteMapCardTap();
-            if (ev && ev.originEvent && ev.originEvent.stopPropagation) ev.originEvent.stopPropagation();
             if (currentMarker === marker) {
                 infoWindow.close();
                 currentMarker = null;
@@ -4034,7 +4030,6 @@ const addMomentsMarkers = (map, momentsData) => {
 
         marker.on('click', (ev) => {
             noteMapCardTap();
-            if (ev && ev.originEvent && ev.originEvent.stopPropagation) ev.originEvent.stopPropagation();
             if (currentMarker === marker) {
                 infoWindow.close();
                 currentMarker = null;
