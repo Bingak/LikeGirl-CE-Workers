@@ -964,6 +964,13 @@
       var person = isRecord(state.content.location) ? state.content.location[owner] : null;
       node.textContent = '具体位置：' + locationSummaryText(person);
     });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-location-avatar]'), function (node) {
+      var owner = node.getAttribute('data-location-avatar');
+      var person = isRecord(state.content.location) ? state.content.location[owner] : null;
+      var fallback = owner === 'boy' ? '/uploads/me_bing.jpg' : '/uploads/me_yoren.jpg';
+      var nextSrc = person && typeof person.avatar === 'string' && person.avatar.trim() ? person.avatar.trim() : fallback;
+      if (node.getAttribute('src') !== nextSrc) node.src = nextSrc;
+    });
   }
   function renderLocationPanel(editor, location) {
     var myOwner = state.role === 'yoren' ? 'girl' : 'boy';
@@ -972,7 +979,15 @@
       var defaultName = owner === 'boy' ? 'Bing' : 'Yoren';
       var card = document.createElement('section'); card.className = 'location-person-card';
       var heading = document.createElement('h3'); heading.textContent = owner === 'boy' ? '男生位置' : '女生位置'; card.appendChild(heading);
-      // 面板只显示对应人的名字与位置，头像地址、城市手填框、距离数值等都不再露出。
+      // 头像预览：上传后立即在这里看到效果，避免只改了一串地址却不知道换没换成功。
+      var avatarPreview = document.createElement('img');
+      avatarPreview.className = 'location-avatar-preview';
+      avatarPreview.alt = (owner === 'boy' ? '男生' : '女生') + '头像';
+      avatarPreview.setAttribute('data-location-avatar', owner);
+      var previewAvatar = isRecord(location[owner]) && String(location[owner].avatar || '').trim();
+      avatarPreview.src = previewAvatar || (owner === 'boy' ? '/uploads/me_bing.jpg' : '/uploads/me_yoren.jpg');
+      card.appendChild(avatarPreview);
+      // 面板显示名字、头像链接与位置；城市手填框、距离数值等不露出。
       // 注意：对方的所在地只能只读展示，绝不能写入数据模型（后端会逐字段校验权限）。
       if (!editable) {
         var shown = isRecord(location[owner]) ? location[owner] : {};
@@ -991,10 +1006,13 @@
       if (!Array.isArray(person.coords) || person.coords.length !== 2) person.coords = [null, null];
       if (!String(person.name || '').trim()) person.name = defaultName;
       // city / label 仍需存在，供高德搜索结果回填；但不渲染成手填输入框。
-      ['city', 'label'].forEach(function (key) {
+      ['city', 'label', 'avatar'].forEach(function (key) {
         if (!Object.prototype.hasOwnProperty.call(person, key)) person[key] = '';
       });
       addField(card, 'name', person.name, ['location', owner, 'name'], 1);
+      // 头像链接支持直接填地址，也支持从本地上传（上传卡沿用后台统一的按钮样式）。
+      // 前台导航栏、地图标记和情侣卡片读的都是这个字段，改完刷新页面即可全部生效。
+      addField(card, 'avatar', person.avatar, ['location', owner, 'avatar'], 1);
       var placePreview = document.createElement('p');
       placePreview.className = 'field-hint location-current-place';
       placePreview.setAttribute('data-location-summary', owner);

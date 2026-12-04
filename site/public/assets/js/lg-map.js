@@ -1779,6 +1779,23 @@ const applyLoverWeather = (lover, side) => {
 // 添加情侣标记和连线
 // 点开地图后直接按实时内容刷新情侣面板：姓名、头像与天气。
 // 不依赖“两个人都配了坐标”才渲染标记的前提，避免只有一人时面板只剩地点没有天气。
+// 后台改了头像链接后，地图标记的头像也要跟着换：
+// 标记 DOM 只在初始化时生成一次，所以这里直接改已存在标记里的 img。
+const refreshLoverMarkerAvatars = () => {
+    const state = window._lgMapModeData && window._lgMapModeData.lovers;
+    const markers = state && state.elements && Array.isArray(state.elements.markers) ? state.elements.markers : [];
+    const loversConfig = (window.LGMAP_CONFIG && window.LGMAP_CONFIG.lovers) || [];
+    markers.slice(0, 2).forEach((marker, index) => {
+        const lover = loversConfig[index];
+        if (!marker || !lover) return;
+        const nextSrc = mapAvatarUrl(lover.avatar, 'anon');
+        if (!nextSrc) return;
+        const content = typeof marker.getContent === 'function' ? marker.getContent() : null;
+        const img = content && content.querySelector ? content.querySelector('.lover-marker-avatar img') : null;
+        if (img && img.getAttribute('src') !== nextSrc) img.src = nextSrc;
+    });
+};
+
 const hydrateLoversWeather = () => {
     const base = (window.LG_CONFIG && window.LG_CONFIG.siteBase) || '';
     fetch(new URL(base + 'api/site-content', window.location.origin).toString(), { headers: { Accept: 'application/json' } })
@@ -1822,6 +1839,8 @@ const hydrateLoversWeather = () => {
                     if (locEl) locEl.textContent = '还没填写位置';
                 }
             });
+            // 姓名/头像已经同步进配置，顺手把地图上的标记头像也换掉。
+            refreshLoverMarkerAvatars();
         })
         .catch(() => {});
 };

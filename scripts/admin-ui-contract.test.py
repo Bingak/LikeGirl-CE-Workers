@@ -14,6 +14,7 @@ MOMENTUM_SOURCE = (ADMIN_DIR / "momentum-scroll.js").read_text(encoding="utf-8")
 INDEX_SOURCE = (ADMIN_DIR / "index.html").read_text(encoding="utf-8")
 ROLE_CSS = (ADMIN_DIR / "role-ui.css").read_text(encoding="utf-8")
 MANAGE_SOURCE = (ADMIN_DIR / "manage-list.js").read_text(encoding="utf-8")
+MAP_SOURCE = (Path(__file__).resolve().parents[1] / "site" / "public" / "assets" / "js" / "lg-map.js").read_text(encoding="utf-8")
 
 
 class AdminUiContractTest(unittest.TestCase):
@@ -182,7 +183,7 @@ class AdminUiContractTest(unittest.TestCase):
         self.assertIn("location-person-name", SOURCE)
         self.assertIn("addField(card, 'name', person.name", SOURCE)
         self.assertIn("data-location-summary", SOURCE)
-        self.assertNotIn("addField(card, 'avatar'", SOURCE)
+        self.assertIn("addField(card, 'avatar'", SOURCE)
         self.assertNotIn("locationDistancePreview", SOURCE)
         self.assertIn("function locationSummaryText(person)", SOURCE)
         self.assertNotIn("['name', 'avatar', 'city', 'label', 'coords']", SOURCE)
@@ -271,6 +272,15 @@ class AdminUiContractTest(unittest.TestCase):
         self.assertIn("重命名相册", album)
         self.assertIn("删除相册", album)
         self.assertIn("工具箱", album) if False else True
+
+    def test_location_panel_avatar_and_marker_sync(self):
+        # 位置面板重新提供头像链接 + 上传，且只渲染自己那一侧（对方只读）。
+        self.assertIn("addField(card, 'avatar', person.avatar, ['location', owner, 'avatar'], 1)", SOURCE)
+        self.assertIn("data-location-avatar", SOURCE)
+        self.assertIn("location-avatar-preview", ROLE_CSS)
+        # 后台改完头像后，地图标记头像要同步刷新，不能只换导航栏。
+        self.assertIn("const refreshLoverMarkerAvatars", MAP_SOURCE)
+        self.assertIn("refreshLoverMarkerAvatars();", MAP_SOURCE)
 
     def test_events_expose_a_single_image_field(self):
         # 活动清单里 imgurl 是历史多图字段，后台不再重复显示第二个「图片地址」。
