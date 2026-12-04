@@ -38,7 +38,7 @@
     eventname:'活动名称', events:'活动', female:'女方', girl:'女生', id:'编号', imgurl:'图片地址',
     label:'标签', location:'位置', logo:'网站标志', loveDays:'纪念日', milestones:'纪念日（已合并）', male:'男方', messages:'留言',
     moments:'日常动态', name:'名称', notification:'通知', photos:'照片', requireModeration:'需要审核',
-    role:'角色', settings:'设置', site:'站点设置', startTime:'开始时间', status:'状态', swapViewpoint:'切换视角',
+    role:'角色', settings:'设置', site:'站点设置', startTime:'相恋开始时间', status:'状态', swapViewpoint:'切换视角',
     text:'文字', thumbnail:'缩略图', timeline:'时间轴', title:'标题', type:'类型', writing:'文案',
     description:'描述', url:'链接地址', img_code:'图片编号', code:'相册编号', cover:'封面', album_code:'相册编号',
     photo_url:'照片地址', photo_thumb:'照片缩略图', photo_text:'照片说明', photo_date:'拍摄日期', isVideo:'是否为视频',
@@ -160,6 +160,12 @@
   }
   function displayKey(key) {
     return Object.prototype.hasOwnProperty.call(fieldLabels, key) ? fieldLabels[key] : key;
+  }
+  // 时间输入只让用户选「日期 + 时间」，保存时再补成带时区的 ISO 字符串，
+  // 这样后台不用手输秒和 +08:00，首页倒计时也仍然按北京时间解析。
+  function normalizeDateTimeLocal(value) {
+    var match = String(value || '').trim().match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+    return match ? match[1] + 'T' + match[2] : '';
   }
   function isRoleOwnedPath(path) {
     if (!state.role) return false;
@@ -381,6 +387,19 @@
         : key === 'siteStartTime' ? '首页「我们的小世界」从这一天开始计天数，格式 YYYY-MM-DD。'
         : '使用日期选择器，保存格式为 YYYY-MM-DD；可留空。';
       row.appendChild(dateHint);
+    } else if (path[0] === 'site' && key === 'startTime') {
+      input = document.createElement('input');
+      input.className = 'field-input';
+      input.type = 'datetime-local';
+      input.step = '60';
+      input.value = normalizeDateTimeLocal(value);
+      input.dataset.valueFormat = 'iso-datetime';
+      row.appendChild(label);
+      row.appendChild(input);
+      var startTimeHint = document.createElement('span');
+      startTimeHint.className = 'field-hint';
+      startTimeHint.textContent = '首页「相恋时长」倒计时从这一刻开始计算，选择日期和时间即可（北京时间）。';
+      row.appendChild(startTimeHint);
     } else if (typeof value === 'boolean') {
       row.classList.add('field-toggle');
       input = document.createElement('input');
@@ -635,7 +654,7 @@
       var value = object[key];
       // 站点设置里不再暴露两个日期字段：相恋时间与小世界起始日由数据文件配置，
       // 后台面板只保留文案类设置（数据键保留，避免影响首页倒计时与小世界天数）。
-      if (path[0] === 'site' && /^(copyright|card[123]|deci[123]|maleAvatar|femaleAvatar|boyAvatar|girlAvatar|startTime|siteStartTime)$/i.test(key)) return;
+      if (path[0] === 'site' && /^(copyright|card[123]|deci[123]|maleAvatar|femaleAvatar|boyAvatar|girlAvatar)$/i.test(key)) return;
       if (isAutoField(key, path)) return;
       if (hasLocationPicker && (key === 'city' || key === 'location' || key === 'photo_location')) return;
       if (key === 'coords' && Array.isArray(value) && value.length === 2) {
@@ -754,6 +773,10 @@
     else if (input.dataset.valueType === 'number') value = input.value === '' ? 0 : Number(input.value);
     else if (input.dataset.valueType === 'null') value = input.value === '' ? null : input.value;
     else value = input.value;
+    // datetime-local 只给到分钟，这里补回秒与时区，保持原有的 ISO 存储格式。
+    if (input.dataset.valueFormat === 'iso-datetime' && typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
+      value = value + ':00+08:00';
+    }
     if (typeof value === 'number' && !Number.isFinite(value)) return;
     if (value !== old) {
       setAtPath(state.content, path, value);

@@ -165,8 +165,15 @@ class AdminUiContractTest(unittest.TestCase):
         self.assertIn("MutationObserver", MOMENTUM_SOURCE)
         self.assertIn("PageDown", MOMENTUM_SOURCE)
 
-    def test_site_panel_hides_date_fields(self):
-        self.assertIn("|startTime|siteStartTime)", SOURCE)
+    def test_site_panel_exposes_date_fields_with_simple_inputs(self):
+        # 两个时间字段要能在「站点设置」里改：不再被隐藏，标签用中文。
+        self.assertNotIn("|startTime|siteStartTime)", SOURCE)
+        self.assertIn("startTime:'相恋开始时间'", SOURCE)
+        self.assertIn("siteStartTime:'小世界起始日期'", SOURCE)
+        # 开始时间用 datetime-local，保存时补回 +08:00，不要求手输秒和时区。
+        self.assertIn("input.type = 'datetime-local';", SOURCE)
+        self.assertIn("function normalizeDateTimeLocal(value)", SOURCE)
+        self.assertIn("value = value + ':00+08:00';", SOURCE)
         self.assertIn("startTime: '2026-11-08T13:20:00+08:00'", SOURCE)
 
     def test_status_events_and_location_editor_contracts(self):
