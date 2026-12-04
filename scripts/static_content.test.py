@@ -137,6 +137,15 @@ class StaticContentTests(unittest.TestCase):
         style = (ROOT / 'site' / 'public' / 'Style' / 'css' / 'lgnewui-home-style.css').read_text(encoding='utf-8')
         self.assertIn('.lgnewui-home-message-card--empty', style)
 
+    def test_home_countdown_uses_one_live_start_time(self):
+        source = (ROOT / 'site' / 'src' / 'site-content.js').read_text(encoding='utf-8')
+        index_js = (ROOT / 'site' / 'public' / 'assets' / 'js' / 'page-index.js').read_text(encoding='utf-8')
+        # 两个计时器必须共用同一个开始时间，否则页面上的天数会来回跳。
+        self.assertIn("window.LG_CONFIG.startTime = text(start)", source)
+        self.assertIn("'lg:site-content:start-time'", source)
+        self.assertIn("_bindLiveStart()", index_js)
+        self.assertIn("addEventListener('lg:site-content:start-time'", index_js)
+
 
 if __name__ == '__main__':
     unittest.main()

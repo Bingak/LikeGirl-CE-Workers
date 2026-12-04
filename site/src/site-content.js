@@ -101,6 +101,9 @@
         var days = q('#lgnewui-day-counter-days');
         if (counter) { window.clearInterval(counter); counter = null; }
         if (!days) return;
+        // 与首页 CountdownModule 共用同一个开始时间，避免两个计时器各写一份导致天数来回跳。
+        if (window.LG_CONFIG && typeof window.LG_CONFIG === 'object') window.LG_CONFIG.startTime = text(start);
+        document.dispatchEvent(new CustomEvent('lg:site-content:start-time', { detail: { startTime: text(start) } }));
         put(q('#lgnewui-day-start-date-display'), text(start).slice(0, 16).replace('T', ' '));
         var timestamp = Date.parse(text(start).replace(' ', 'T'));
         function tick() {

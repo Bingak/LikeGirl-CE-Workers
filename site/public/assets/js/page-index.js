@@ -28,6 +28,10 @@
 
             if (!this._els.days) return;
 
+            // 站点接口返回的相恋开始时间可能比构建快照更新，这里跟随实时值，
+            // 避免与 site-content.js 的计时器各写一份、造成天数来回跳。
+            this._bindLiveStart();
+
             // 从全局配置获取开始时间
             const startTime = config.startTime;
             if (startTime) {
@@ -35,6 +39,19 @@
                 this._tick();
                 TimerManager.setInterval('indexCountdown', () => this._tick(), 1000);
             }
+        },
+
+        _bindLiveStart() {
+            if (this._liveStartBound) return;
+            this._liveStartBound = true;
+            document.addEventListener('lg:site-content:start-time', (event) => {
+                const startTime = event && event.detail && event.detail.startTime;
+                if (!startTime) return;
+                const parsed = new Date(startTime);
+                if (Number.isNaN(parsed.getTime())) return;
+                this._startDate = parsed;
+                this._tick();
+            });
         },
 
         destroy() {
