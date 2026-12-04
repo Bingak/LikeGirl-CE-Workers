@@ -317,12 +317,22 @@
           ? options.makeButton('搜索位置', 'button button-small button-outline', function () { openAlbumLocation(album, status); })
           : el('button', 'button button-small button-outline', '搜索位置');
         if (!options.makeButton) locationButton.addEventListener('click', function () { openAlbumLocation(album, status); });
+        var renameButton = options.makeButton
+          ? options.makeButton('重命名相册', 'button button-small button-outline', function () { openAlbumRename(album); })
+          : el('button', 'button button-small button-outline', '重命名相册');
+        if (!options.makeButton) renameButton.addEventListener('click', function () { openAlbumRename(album); });
+        var deleteButton = options.makeButton
+          ? options.makeButton('删除相册', 'button button-small button-remove', function () { deleteAlbumWithConfirm(album); })
+          : el('button', 'button button-small button-remove', '删除相册');
+        if (!options.makeButton) deleteButton.addEventListener('click', function () { deleteAlbumWithConfirm(album); });
         toolbar.appendChild(addButton);
         toolbar.appendChild(deleteSelected);
         toolbar.appendChild(coverButton);
         toolbar.appendChild(editButton);
         toolbar.appendChild(moveButton);
         toolbar.appendChild(locationButton);
+        toolbar.appendChild(renameButton);
+        toolbar.appendChild(deleteButton);
         body.appendChild(toolbar);
 
         var status = el('p', 'album-manager__status', '');
@@ -567,9 +577,13 @@
             title: '选择地点',
             description: '已找到 ' + results.length + ' 个地点，选择最接近的一个。',
             fields: [{
-              name: 'place', label: '地点', type: 'select',
+              // 结果可能有十几条：用可上下滑动的列表，而不是 dialog 内会被裁切的下拉面板。
+              name: 'place', label: '地点', type: 'list',
               options: results.map(function (result, index) {
-                return { value: String(index), label: result.name + (result.city ? ' · ' + result.city : '') };
+                var hint = [result.city, result.address].filter(function (part) {
+                  return part && String(part) !== String(result.name || '');
+                }).join(' · ');
+                return { value: String(index), label: result.name || result.address || ('地点 ' + (index + 1)), hint: hint };
               })
             }],
             confirmText: '保存位置'
@@ -635,6 +649,39 @@
       }).catch(function (error) {
         if (status) status.textContent = '位置搜索失败：' + ((error && error.message) || '未知错误');
       });
+    }
+
+    /* 重命名相册：只改名称，不动照片与位置。 */
+    function openAlbumRename(album) {
+      if (!window.LGModal || typeof window.LGModal.prompt !== 'function') return;
+      window.LGModal.prompt({
+        title: '重命名相册',
+        description: '只修改相册名称，照片、日期与位置保持不变。',
+        fields: [{ name: 'title', label: '相册名称', value: albumTitle(album), placeholder: '例如：春日旅行' }],
+        confirmText: '保存名称',
+        validate: function (values) { return String(values.title || '').trim() ? '' : '请先填写相册名称。'; }
+      }).then(function (values) {
+        if (!values) return;
+        var title = String(values.title || '').trim();
+        if (typeof api.renameAlbum === 'function') api.renameAlbum(album, title);
+        else album.title = title;
+        dirty();
+        rerender();
+      });
+    }
+
+    /* 删除相册：二次确认；相册里的照片会移出该相册（不删除图床文件）。 */
+    function deleteAlbumWithConfirm(album) {
+      if (!window.LGModal || typeof window.LGModal.confirm !== 'function' || typeof api.deleteAlbum !== 'function') return;
+      var name = albumTitle(album) || '未命名相册';
+      var count = photosForAlbum(album, albums().indexOf(album), albums(), photos()).length;
+      window.LGModal.confirm('删除相册「' + name + '」？\n相册内的 ' + count + ' 张照片会移出相册并保留在内容列表中，图床文件不会被删除。')
+        .then(function (ok) {
+          if (!ok) return;
+          api.deleteAlbum(album);
+          dirty();
+          rerender();
+        });
     }
 
     function moveSelected(album, details) {

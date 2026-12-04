@@ -92,3 +92,16 @@ Cloudflare Workers Builds 连续 16 次提交构建失败（同秒 failure）。
 
 - 测试：worker 单测 **101/101**；`scripts/*.test.py` 全 OK；`build_site.py` 913 资源、35 HTML。
 - 清空后线上 `/api/site-content`：业务板块长度均为 0，`site` 设置保留，`location` 为 `{}`。
+
+## 第三十二轮（12-04 上午）：相册位置搜索滚动 + 字体 + 删除/重命名相册
+
+> 反馈：「创建相册页面的位置搜索结果无法上下滑动，搜索结果显示的字体应使用网站中的优美字体，添加删除/重命名相册的功能」
+
+| # | 反馈 | 结果 |
+| --- | --- | --- |
+| 1 | 位置搜索结果无法上下滑动 | 根因：结果用 dialog 内 `LGDropdown` 浮层渲染，面板高度超出行高被 dialog 裁切，滚动手势落在不可滚区域。改为在弹窗内渲染**独立可滚动列表**（新增 `type:'list'` 字段），`max-height:min(48vh,320px)` + `overflow-y:auto` + `-webkit-overflow-scrolling:touch`；headless 实测 12 条结果 scrollTop 可正常滚动 |
+| 2 | 搜索结果显示网站优雅字体 | 列表项使用主站衬线字体栈 `var(--lg-font-main,'Noto Serif SC'),'Noto Serif SC','Songti SC',serif`，并显示「城市 · 地址」弱化提示 |
+| 3 | 添加删除/重命名相册功能 | 相册卡片工具栏新增「重命名相册」（弹窗只改名称）与「删除相册」（二次确认，说明相册内照片会移出但图床文件不删），分别调用 `LGAdminAlbums.renameAlbum/deleteAlbum` |
+
+- 改动文件：`deploy/admin-ui/lg-modal.js`（新增 list 字段）、`deploy/admin-ui/album-manager.js`（位置结果改 list、重命名/删除按钮与函数）、`deploy/admin-ui/role-ui.css`（列表滚动与字体样式）、`scripts/admin-ui-contract.test.py`（新增 2 条契约，21 OK）。
+- 测试：worker **99/99**；`scripts/*.test.py` 全 OK（admin-ui 21 / build 3 / schema 1 / media 13 / rich 7 / static 7）；`build_site.py` 913 资源 / 35 HTML。

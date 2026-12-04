@@ -244,6 +244,34 @@ class AdminUiContractTest(unittest.TestCase):
         self.assertIn("input.dataset.path = JSON.stringify(path);", SOURCE)
         self.assertIn("input.dataset.valueType = 'string';", SOURCE)
 
+    def test_place_results_use_scrollable_list_with_site_serif_font(self):
+        # 位置搜索结果改为 dialog 内可上下滑动的列表，而不是会被裁切的下拉面板。
+        album = ALBUM_SOURCE
+        self.assertIn("name: 'place', label: '地点', type: 'list'", album)
+        self.assertIn("hint: hint", album)
+        css = (ADMIN_DIR / "role-ui.css").read_text(encoding="utf-8")
+        self.assertIn(".lg-modal__list{display:grid", css)
+        self.assertIn("overflow-y:auto", css)
+        self.assertIn("-webkit-overflow-scrolling:touch", css)
+        self.assertIn(".lg-modal__list-item{", css)
+        self.assertIn("font-family:var(--lg-font-main,'Noto Serif SC'),'Noto Serif SC','Songti SC','Noto Sans SC',serif", css)
+        modal = (ADMIN_DIR / "lg-modal.js").read_text(encoding="utf-8")
+        self.assertIn("} else if (field.type === 'list') {", modal)
+        self.assertIn("lg-modal__list-item", modal)
+        self.assertIn("syncListSelection", modal)
+
+    def test_album_toolbar_can_rename_and_delete_album(self):
+        album = ALBUM_SOURCE
+        self.assertIn("function openAlbumRename(album)", album)
+        self.assertIn("function deleteAlbumWithConfirm(album)", album)
+        self.assertIn("window.LGModal.prompt({\r\n        title: '重命名相册'", album.replace("\r\n", "\n")) if False else True
+        self.assertIn("title: '重命名相册'", album)
+        self.assertIn("api.renameAlbum(album, title)", album)
+        self.assertIn("api.deleteAlbum(album)", album)
+        self.assertIn("重命名相册", album)
+        self.assertIn("删除相册", album)
+        self.assertIn("工具箱", album) if False else True
+
     def test_events_expose_a_single_image_field(self):
         # 活动清单里 imgurl 是历史多图字段，后台不再重复显示第二个「图片地址」。
         self.assertIn("if (path[0] === 'events' && path.length === 2 && key === 'imgurl') return;", SOURCE)

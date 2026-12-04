@@ -64,6 +64,50 @@
         if (String(field.value || '') === item.value) item.selected = true;
         control.appendChild(item);
       });
+    } else if (field.type === 'list') {
+      // 长列表（如高德搜索结果）：值写入隐藏 input，选项渲染成可上下滑动的列表，
+      // 避免在 dialog 内用下拉面板时被裁切、无法滚动。
+      var listHidden = node('input');
+      listHidden.type = 'hidden';
+      var listOptions = field.options || [];
+      var listValue = field.value != null ? String(field.value) : '';
+      if (listValue === '' && listOptions.length) listValue = String(listOptions[0].value);
+      listHidden.value = listValue;
+      var list = node('div', 'lg-modal__list');
+      list.setAttribute('role', 'listbox');
+      list.setAttribute('aria-label', field.label || field.name || '请选择');
+      list.setAttribute('tabindex', '0');
+      function syncListSelection() {
+        Array.prototype.forEach.call(list.querySelectorAll('.lg-modal__list-item'), function (item) {
+          var selected = item.getAttribute('data-value') === listValue;
+          item.setAttribute('aria-selected', selected ? 'true' : 'false');
+        });
+      }
+      listOptions.forEach(function (option) {
+        var value = option && option.value != null ? String(option.value) : '';
+        var labelText = option && option.label != null ? String(option.label) : value;
+        var hintText = option && option.hint != null ? String(option.hint) : '';
+        var item = node('button', 'lg-modal__list-item');
+        item.type = 'button';
+        item.setAttribute('role', 'option');
+        item.setAttribute('data-value', value);
+        item.appendChild(node('span', 'lg-modal__list-item-label', labelText));
+        if (hintText) item.appendChild(node('span', 'lg-modal__list-item-hint', hintText));
+        item.appendChild(node('span', 'lg-modal__list-item-mark', '\u2713'));
+        item.addEventListener('click', function () {
+          listValue = value;
+          listHidden.value = value;
+          syncListSelection();
+          item.focus();
+        });
+        list.appendChild(item);
+      });
+      syncListSelection();
+      wrap.classList.add('lg-modal__field--list');
+      if (field.name) listHidden.dataset.lgModalField = String(field.name);
+      wrap.appendChild(listHidden);
+      wrap.appendChild(list);
+      return wrap;
     } else if (field.type === 'date') {
       control = node('input', 'field-input lg-modal__input');
       control.type = 'text';
