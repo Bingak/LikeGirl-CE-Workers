@@ -1171,13 +1171,14 @@ function createLoverInfoWindow(lover, otherLover, loveStartDate) {
         return `${Math.abs(numericValue).toFixed(4)}° ${numericValue >= 0 ? positiveDir : negativeDir}`;
     };
 
+    const avatarStyle = lover.avatar ? ` style="background-image: url('${lover.avatar}')"` : '';
     const latitudeText = formatCoord(lover.coords && lover.coords[1], 'N', 'S');
     const longitudeText = formatCoord(lover.coords && lover.coords[0], 'E', 'W');
 
     return `
         <div class="lover-profile-card">
             <div class="lpc-avatar-box">
-                <div class="lpc-avatar" style="background-image: url('${lover.avatar}')"></div>
+                <div class="lpc-avatar"${avatarStyle}></div>
             </div>
             <div class="lpc-name">${lover.name}</div>
             <div class="lpc-location-pill">
@@ -1766,12 +1767,9 @@ const applyLoverWeather = (lover, side) => {
         }
         if (iconEl) iconEl.className = 'qi-' + (data.icon || '999') + '-fill';
         if (labelEl) {
-            const city = data.city || lover.city || lover.label || '';
-            const bits = [city];
-            // 手机端顶部卡片窄，只保留城市与温度，避免天气文案被截断。
-            if (data.desc && window.innerWidth >= 560) bits.push(data.desc);
-            if (Number.isFinite(Number(data.temp))) bits.push(Math.round(Number(data.temp)) + '°C');
-            labelEl.textContent = bits.filter(Boolean).join(' · ');
+            // 顶部面板只显示天气类型（多云/阴/晴等），
+            // 不再带城市、风向、温度，避免与中间的距离徽标重叠。
+            labelEl.textContent = data.desc || '天气未知';
         }
     });
 };
@@ -1801,6 +1799,17 @@ const hydrateLoversWeather = () => {
                 if (avatarEl) {
                     avatarEl.src = person.avatar || defaultAvatar(side);
                     avatarEl.classList.remove('avatar-empty');
+                }
+                // 同步到地图配置，保证点击头像弹出的小卡片也使用实时姓名/头像。
+                const loversConfig = (window.LGMAP_CONFIG && window.LGMAP_CONFIG.lovers) || [];
+                const configIndex = side === 'left' ? 0 : 1;
+                if (loversConfig[configIndex]) {
+                    const entry = loversConfig[configIndex];
+                    entry.name = person.name || defaultName(side);
+                    entry.avatar = person.avatar || defaultAvatar(side);
+                    entry.city = person.city || '';
+                    entry.label = person.label || person.city || '';
+                    entry.coords = Array.isArray(person.coords) && person.coords.length === 2 ? person.coords : null;
                 }
                 if (person.coords || person.city || person.label) {
                     applyLoverWeather(person, side);

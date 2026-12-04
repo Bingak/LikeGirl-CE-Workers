@@ -6517,6 +6517,9 @@
     border-radius: 50%;
     background-size: cover;
     background-position: center;
+    /* 没有头像时的占位底色，避免卡片上方出现空白圆框 */
+    background-color: #e8ded8;
+    background-image: radial-gradient(circle at 35% 30%, #f6efe9, #d9c9c0);
     border: 3px solid #1a1a1a;
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
     position: relative;
