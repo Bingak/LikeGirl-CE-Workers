@@ -5392,6 +5392,57 @@
     transform: translateY(0);
 }
 
+/* 纪念日轮播：多张卡片每 5 秒切换一次，切换时淡入并轻微上浮 */
+.lg-map .anniversary-panel {
+    padding: 0;
+    display: block;
+    overflow: hidden;
+}
+
+.lg-map .anniversary-viewport {
+    position: relative;
+    display: grid;
+    min-width: 190px;
+}
+
+.lg-map .anniversary-slide {
+    grid-area: 1 / 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+    transition: opacity 0.42s ease, transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+    pointer-events: none;
+}
+
+.lg-map .anniversary-slide.is-active {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+}
+
+.lg-map .anniversary-dots {
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+    padding-bottom: 8px;
+}
+
+.lg-map .anniversary-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: #e8d6dc;
+    transition: width 0.3s ease, background 0.3s ease;
+}
+
+.lg-map .anniversary-dot.is-active {
+    width: 14px;
+    background: hsl(var(--hsla-raw));
+}
+
 .lg-map .anniversary-icon {
     width: 36px;
     height: 36px;

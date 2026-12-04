@@ -3849,46 +3849,86 @@ const loveQuotes = [
     "你笑起来真好看，像春天的花一样。"
 ];
 
-// 创建纪念日倒计时面板
-const createAnniversaryPanel = (anniversary) => {
-    if (!anniversary || !anniversary.date) return;
-
-    const daysLeft = calculateDaysToAnniversary(anniversary.date);
-    if (daysLeft < 0) return;
+// 创建纪念日倒计时轮播面板：多张卡片每 5 秒切换一次，带淡入上浮动画。
+const createAnniversaryPanel = (anniversaries) => {
+    const source = Array.isArray(anniversaries) ? anniversaries : [anniversaries];
+    const list = source
+        .filter(item => item && item.date)
+        .map(item => {
+            const days = Number(item.daysLeft);
+            return {
+                title: item.title || '纪念日',
+                date: item.date,
+                daysLeft: Number.isFinite(days) ? days : calculateDaysToAnniversary(item.date)
+            };
+        })
+        .filter(item => item.daysLeft >= 0);
+    if (!list.length) return;
 
     const container = document.createElement('div');
     container.className = 'anniversary-panel';
     container.id = 'anniversary-panel';
 
-    container.innerHTML = `
-        <div class="anniversary-icon">
+    const calendarIcon = `
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
                 <line x1="16" y1="2" x2="16" y2="6"></line>
                 <line x1="8" y1="2" x2="8" y2="6"></line>
                 <line x1="3" y1="10" x2="21" y2="10"></line>
-            </svg>
-        </div>
-        <div class="anniversary-content">
-            <div class="anniversary-title">${anniversary.title}</div>
-            <div class="anniversary-countdown">
-                <span class="countdown-number">${daysLeft}</span>
-                <span class="countdown-unit">天后</span>
+            </svg>`;
+
+    const slides = list.map((item, index) => `
+        <div class="anniversary-slide${index === 0 ? ' is-active' : ''}">
+            <div class="anniversary-icon">${calendarIcon}</div>
+            <div class="anniversary-content">
+                <div class="anniversary-title">${item.title}</div>
+                <div class="anniversary-countdown">
+                    <span class="countdown-number">${item.daysLeft}</span>
+                    <span class="countdown-unit">天后</span>
+                </div>
             </div>
-        </div>
-    `;
+        </div>`).join('');
+
+    const dots = list.length > 1
+        ? `<div class="anniversary-dots">${list.map((item, index) => `<span class="anniversary-dot${index === 0 ? ' is-active' : ''}" aria-hidden="true"></span>`).join('')}</div>`
+        : '';
+
+    container.innerHTML = `<div class="anniversary-viewport">${slides}</div>${dots}`;
 
     // 添加到 .lg-map 容器或 body
     const lgMapContainer = document.querySelector('.lg-map');
     (lgMapContainer || document.body).appendChild(container);
+
+    // 只有一张时不启动定时器；鼠标悬停暂停，移开继续。
+    if (list.length > 1) {
+        const slideEls = Array.from(container.querySelectorAll('.anniversary-slide'));
+        const dotEls = Array.from(container.querySelectorAll('.anniversary-dot'));
+        let current = 0;
+        let timer = null;
+        const show = (index) => {
+            const next = ((index % slideEls.length) + slideEls.length) % slideEls.length;
+            if (next === current) return;
+            current = next;
+            slideEls.forEach((el, i) => el.classList.toggle('is-active', i === current));
+            dotEls.forEach((el, i) => el.classList.toggle('is-active', i === current));
+        };
+        const stop = () => { if (timer) { window.clearInterval(timer); timer = null; } };
+        const start = () => { stop(); timer = window.setInterval(() => show(current + 1), 5000); };
+        container.addEventListener('mouseenter', stop);
+        container.addEventListener('mouseleave', start);
+        container.addEventListener('click', () => { show(current + 1); start(); });
+        start();
+    }
+
     return container;
 };
 
 // 初始化情侣模式丰富内容
 const initLoversModePanels = (config) => {
-    if (config.nextAnniversary) {
-        createAnniversaryPanel(config.nextAnniversary);
-    }
+    const list = Array.isArray(config.anniversaries) && config.anniversaries.length
+        ? config.anniversaries
+        : (config.nextAnniversary ? [config.nextAnniversary] : []);
+    if (list.length) createAnniversaryPanel(list);
 };
 
 // 显示/隐藏情侣模式面板

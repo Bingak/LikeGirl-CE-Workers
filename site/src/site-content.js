@@ -818,7 +818,7 @@
     function anniversaries(list) {
         var today = new Date();
         today.setHours(0, 0, 0, 0);
-        var best = null;
+        var entries = [];
         list.forEach(function (item) {
             if (!item || !(item.annual === true || item.annual === 1 || item.annual === '1')) return;
             var match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text(item.date));
@@ -828,18 +828,18 @@
             if (month < 1 || month > 12 || day < 1 || day > 31) return;
             var next = new Date(today.getFullYear(), month - 1, day);
             if (next < today) next = new Date(today.getFullYear() + 1, month - 1, day);
-            var days = Math.ceil((next - today) / 86400000);
-            if (!best || days < best.days) {
-                best = {
-                    title: text(item.title || item.name || '纪念日'),
-                    date: next.getFullYear() + '-' + ('0' + (next.getMonth() + 1)).slice(-2) + '-' + ('0' + next.getDate()).slice(-2),
-                    days: days
-                };
-            }
+            entries.push({
+                title: text(item.title || item.name || '纪念日'),
+                date: next.getFullYear() + '-' + ('0' + (next.getMonth() + 1)).slice(-2) + '-' + ('0' + next.getDate()).slice(-2),
+                daysLeft: Math.ceil((next - today) / 86400000)
+            });
         });
-        if (!best) return;
+        entries.sort(function (a, b) { return a.daysLeft - b.daysLeft; });
         var mapConfig = window.LGMAP_CONFIG;
-        if (mapConfig) mapConfig.nextAnniversary = { title: best.title, date: best.date, daysLeft: best.days };
+        if (!mapConfig || !entries.length) return;
+        // 地图右下角的纪念日卡片改成轮播：给出完整列表，同时保留 nextAnniversary 兼容旧逻辑。
+        mapConfig.anniversaries = entries;
+        mapConfig.nextAnniversary = { title: entries[0].title, date: entries[0].date, daysLeft: entries[0].daysLeft };
     }
 
     function messagePreview(messages) {
