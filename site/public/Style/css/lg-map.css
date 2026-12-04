@@ -2103,6 +2103,32 @@
     flex-direction: row;
 }
 
+/* 天气文案不能越过中间的距离徽标：限宽 + 省略，避免两侧文字与「1443 KM」重叠 */
+.lg-map .lover-info {
+    max-width: 100%;
+    overflow: hidden;
+}
+
+.lg-map .lover-meta {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.lg-map .lover-meta > span {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 中间距离徽标加一层薄底，小屏幕下也清楚 */
+.lg-map .love-distance-center {
+    z-index: 2;
+    border-radius: 14px;
+}
+
 .lg-map .avatar-box {
     position: relative;
     width: 48px;
