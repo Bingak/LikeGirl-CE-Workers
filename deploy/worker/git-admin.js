@@ -289,22 +289,32 @@ async function githubCommitSections(env, changed, role, token) {
     "Content-Type": "application/json",
   };
   let fail = null;
+  // Cloudflare 到 api.github.com 偶发 522（连接超时），批量提交首包最容易踩中。
+  // 对网络错误与 5xx/429 做有限重试，避免整批降级成逐文件提交。
   const call = async (path, method, body) => {
-    let upstream;
-    try {
-      upstream = await fetch(`${API}/${repoPath}${path}`, {
-        method,
-        headers,
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      });
-    } catch (error) { fail = `${method} ${path} threw ${error && error.message}`; return null; }
-    if (!upstream.ok) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let upstream;
+      try {
+        upstream = await fetch(`${API}/${repoPath}${path}`, {
+          method,
+          headers,
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+      } catch (error) {
+        fail = `${method} ${path} threw ${error && error.message}`;
+        await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+        continue;
+      }
+      if (upstream.ok) {
+        try { return await upstream.json(); } catch { fail = `${method} ${path} -> invalid json`; return null; }
+      }
       let detail = "";
       try { detail = (await upstream.text()).slice(0, 240); } catch {}
       fail = `${method} ${path} -> ${upstream.status} ${detail}`;
-      return null;
+      if (upstream.status < 500 && upstream.status !== 429 && upstream.status !== 408) return null;
+      await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
     }
-    try { return await upstream.json(); } catch { fail = `${method} ${path} -> invalid json`; return null; }
+    return null;
   };
   const head = await call(`/git/ref/heads/${encodeURIComponent(branch)}`, "GET");
   if (!head || !head.object || !head.object.sha) return { error: fail || "missing ref" };

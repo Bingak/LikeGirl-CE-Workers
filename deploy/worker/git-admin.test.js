@@ -677,3 +677,45 @@ test("batched GitHub failure falls back to per-file contents commits", async (t)
   assert.equal(loveDays[1][0].id, 9);
   assert.equal(loveDays[1][0].title, "回退");
 });
+
+test("a transient 522 on the first Git Data call is retried instead of falling back", async (t) => {
+  const cookie = await login();
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const updated = { ...content, loveDays: [{ id: 2, title: "重试" }] };
+  const adminEnv = { ...env, DB: makeDb(tokenStore(), content) };
+  let refCalls = 0;
+  let treeCalls = 0;
+  const commits = [];
+  globalThis.fetch = async (url, options) => {
+    const target = new URL(url);
+    const method = options.method || "GET";
+    if (method === "GET" && target.pathname.endsWith("/git/ref/heads/main")) {
+      refCalls += 1;
+      if (refCalls === 1) return new Response("error code: 522", { status: 522 });
+      return Response.json({ object: { sha: "parent-commit" } });
+    }
+    if (method === "GET" && target.pathname.endsWith("/git/commits/parent-commit")) {
+      treeCalls += 1;
+      if (treeCalls === 1) return new Response("error code: 522", { status: 522 });
+      return Response.json({ tree: { sha: "parent-tree" } });
+    }
+    if (method === "POST" && target.pathname.endsWith("/git/blobs")) return Response.json({ sha: "blob-1" });
+    if (method === "POST" && target.pathname.endsWith("/git/trees")) return Response.json({ sha: "new-tree" });
+    if (method === "POST" && target.pathname.endsWith("/git/commits")) {
+      commits.push(JSON.parse(options.body));
+      return Response.json({ sha: "new-commit" });
+    }
+    if (method === "PATCH" && target.pathname.endsWith("/git/refs/heads/main")) return Response.json({ object: { sha: "new-commit" } });
+    throw new Error("unexpected GitHub call: " + method + " " + url);
+  };
+  const current = await handleGitAdmin(request("/api/admin/content", "GET", undefined, { Cookie: cookie }), adminEnv);
+  const { sha } = await current.json();
+  const response = await handleGitAdmin(request("/api/admin/content", "PUT", { content: updated, sha }, { Origin: "https://example.test", Cookie: cookie }), adminEnv);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.githubSynced, true);
+  assert.equal(refCalls, 2, "the 522 ref read is retried");
+  assert.equal(treeCalls, 2, "the 522 parent commit read is retried");
+  assert.equal(commits.length, 1, "still a single batched commit");
+});
