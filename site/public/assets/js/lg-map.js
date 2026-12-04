@@ -1719,6 +1719,10 @@ const initializeApp = async () => {
         // 暴露 modeData 供全局 API 使用（标记定位 + 卡片弹出）
         window._lgMapModeData = modeData;
 
+        // 地图初始化完成后再刷新一次情侣面板，
+        // 覆盖构建快照里的旧姓名/头像（后台未修改时用默认值）。
+        hydrateLoversWeather();
+
         // 返回 map 实例供全局 API 使用
         return map;
 
