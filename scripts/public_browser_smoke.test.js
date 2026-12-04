@@ -202,6 +202,9 @@ test('map module: album/list taps keep the info card and lovers panel shows weat
   assert.match(source, /url\.searchParams\.set\('mode', 'ip'\)/);
   assert.match(source, /'qi-' \+ \(data\.icon \|\| '999'\) \+ '-fill'/);
   assert.doesNotMatch(source, /AMap\.Weather/);
-  assert.match(source, /applyLoverWeather\(lover1, 'left'\);/);
-  assert.match(source, /applyLoverWeather\(lover2, 'right'\);/);
+  // 只配了一个人的坐标时也要有天气：面板数据来自实时 site-content，不依赖“两个人都有坐标”。
+  assert.match(source, /const hydrateLoversWeather = \(\) => \{/);
+  assert.match(source, /fetch\(new URL\(base \+ 'api\/site-content'/);
+  assert.match(source, /hydrateLoversWeather\(\);/);
+  assert.match(source, /if \(nameEl && person\.name\) nameEl\.textContent = person\.name;/);
 });

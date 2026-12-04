@@ -1260,6 +1260,7 @@ const initializeApp = async () => {
                 mapDebugWarn('地图数据预加载失败，使用默认空数据:', e);
             }
         }
+        hydrateLoversWeather();
 
         // 创建地图实例（打开即全屏，直接启用所有交互）
         const map = new AMap.Map('missing-pets-map', {
@@ -1772,6 +1773,27 @@ const applyLoverWeather = (lover, side) => {
 };
 
 // 添加情侣标记和连线
+// 点开地图后直接按实时内容刷新情侣面板：姓名、头像与天气。
+// 不依赖“两个人都配了坐标”才渲染标记的前提，避免只有一人时面板只剩地点没有天气。
+const hydrateLoversWeather = () => {
+    const base = (window.LG_CONFIG && window.LG_CONFIG.siteBase) || '';
+    fetch(new URL(base + 'api/site-content', window.location.origin).toString(), { headers: { Accept: 'application/json' } })
+        .then(r => r.ok ? r.json() : null)
+        .then(payload => {
+            const location = payload && (payload.location || (payload.data && payload.data.location));
+            if (!location) return;
+            [['boy', 'left'], ['girl', 'right']].forEach(([personKey, side]) => {
+                const person = location[personKey] || {};
+                const nameEl = document.getElementById('lover-' + side + '-name');
+                const avatarEl = document.getElementById('lover-' + side + '-avatar');
+                if (nameEl && person.name) nameEl.textContent = person.name;
+                if (avatarEl && person.avatar) avatarEl.src = person.avatar;
+                if (person.coords || person.city || person.label) applyLoverWeather(person, side);
+            });
+        })
+        .catch(() => {});
+};
+
 const addLoversMarkers = (map, lovers) => {
     if (lovers.length < 2) return;
 
@@ -1832,10 +1854,6 @@ const addLoversMarkers = (map, lovers) => {
 
         // 更新距离模式
         updateLoversPanelMode(distance);
-
-        // 顶部天气：走站点天气接口（与首页天气卡片同源），失败时只显示定位文案。
-        applyLoverWeather(lover1, 'left');
-        applyLoverWeather(lover2, 'right');
 
         setTimeout(() => {
             loversPanel.classList.add('show');
