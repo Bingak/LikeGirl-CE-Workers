@@ -2121,6 +2121,12 @@
     box-sizing: border-box;
 }
 
+/* 对方还没上传头像时的占位底色，避免出现破图 */
+.lg-map .avatar-img.avatar-empty {
+    background: linear-gradient(135deg, #efe3dc, #e2e8f0);
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
 /* 中间距离区域 */
 .lg-map .love-distance-center {
     display: flex;

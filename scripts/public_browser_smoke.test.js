@@ -206,5 +206,7 @@ test('map module: album/list taps keep the info card and lovers panel shows weat
   assert.match(source, /const hydrateLoversWeather = \(\) => \{/);
   assert.match(source, /fetch\(new URL\(base \+ 'api\/site-content'/);
   assert.match(source, /hydrateLoversWeather\(\);/);
-  assert.match(source, /if \(nameEl && person\.name\) nameEl\.textContent = person\.name;/);
+  assert.match(source, /if \(nameEl\) nameEl\.textContent = person\.name \|\| \(side === 'left' \? '我' : 'TA'\);/);
+  assert.match(source, /avatarEl\.classList\.add\('avatar-empty'\)/);
+  assert.match(source, /locEl\.textContent = '还没填写位置';/);
 });

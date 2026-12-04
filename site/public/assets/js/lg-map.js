@@ -1757,7 +1757,7 @@ const applyLoverWeather = (lover, side) => {
         if (!data) {
             // 天气接口失败时退回定位文案，并去掉一直转圈的图标。
             if (iconEl) iconEl.className = '';
-            if (labelEl) labelEl.textContent = lover.label || lover.city || '';
+            if (labelEl) labelEl.textContent = lover.label || lover.city || '位置待补充';
             return;
         }
         if (iconEl) iconEl.className = 'qi-' + (data.icon || '999') + '-fill';
@@ -1786,9 +1786,21 @@ const hydrateLoversWeather = () => {
                 const person = location[personKey] || {};
                 const nameEl = document.getElementById('lover-' + side + '-name');
                 const avatarEl = document.getElementById('lover-' + side + '-avatar');
-                if (nameEl && person.name) nameEl.textContent = person.name;
-                if (avatarEl && person.avatar) avatarEl.src = person.avatar;
-                if (person.coords || person.city || person.label) applyLoverWeather(person, side);
+                // 无论对方是否填写了资料都要刷新姓名/头像，
+                // 否则会一直沿用构建快照里的名字（例如两侧都显示 Bing）。
+                if (nameEl) nameEl.textContent = person.name || (side === 'left' ? '我' : 'TA');
+                if (avatarEl) {
+                    if (person.avatar) avatarEl.src = person.avatar;
+                    else { avatarEl.removeAttribute('src'); avatarEl.classList.add('avatar-empty'); }
+                }
+                if (person.coords || person.city || person.label) {
+                    applyLoverWeather(person, side);
+                } else {
+                    const locEl = document.getElementById('lover-' + side + '-location');
+                    const iconEl = document.getElementById('lover-' + side + '-weather-icon');
+                    if (iconEl) iconEl.className = '';
+                    if (locEl) locEl.textContent = '还没填写位置';
+                }
             });
         })
         .catch(() => {});
