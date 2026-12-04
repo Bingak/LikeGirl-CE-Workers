@@ -1829,6 +1829,16 @@ const hydrateLoversWeather = () => {
 const addLoversMarkers = (map, lovers) => {
     if (lovers.length < 2) return;
 
+    // 快照里的情侣数据可能还没带上头像：先按“左=男生、右=女生”补默认头像与姓名，
+    // 否则两个标记都会落到匿名头像，看起来像同一个人。
+    const loverFallbackAvatars = ['/uploads/me_bing.jpg', '/uploads/me_yoren.jpg'];
+    const loverFallbackNames = ['Bing', 'Yoren'];
+    lovers.slice(0, 2).forEach((lover, index) => {
+        if (!lover || typeof lover !== 'object') return;
+        if (!String(lover.avatar || '').trim()) lover.avatar = loverFallbackAvatars[index];
+        if (!String(lover.name || '').trim()) lover.name = loverFallbackNames[index];
+    });
+
     const lover1 = lovers[0];
     const lover2 = lovers[1];
     const lover1Coords = extractCoordinatePair(lover1.coords);
