@@ -288,6 +288,7 @@ async function githubCommitSections(env, changed, role, token) {
     "User-Agent": "LikeGirl-Worker",
     "Content-Type": "application/json",
   };
+  let fail = null;
   const call = async (path, method, body) => {
     let upstream;
     try {
@@ -296,31 +297,36 @@ async function githubCommitSections(env, changed, role, token) {
         headers,
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
-    } catch { return null; }
-    if (!upstream.ok) return null;
-    try { return await upstream.json(); } catch { return null; }
+    } catch (error) { fail = `${method} ${path} threw ${error && error.message}`; return null; }
+    if (!upstream.ok) {
+      let detail = "";
+      try { detail = (await upstream.text()).slice(0, 240); } catch {}
+      fail = `${method} ${path} -> ${upstream.status} ${detail}`;
+      return null;
+    }
+    try { return await upstream.json(); } catch { fail = `${method} ${path} -> invalid json`; return null; }
   };
   const head = await call(`/git/ref/heads/${encodeURIComponent(branch)}`, "GET");
-  if (!head || !head.object || !head.object.sha) return null;
+  if (!head || !head.object || !head.object.sha) return { error: fail || "missing ref" };
   const parent = head.object.sha;
   const parentCommit = await call(`/git/commits/${parent}`, "GET");
-  if (!parentCommit || !parentCommit.tree || !parentCommit.tree.sha) return null;
+  if (!parentCommit || !parentCommit.tree || !parentCommit.tree.sha) return { error: fail || "missing parent commit" };
   const tree = [];
   for (const section of changed) {
     const bytes = new TextEncoder().encode(JSON.stringify(section.value, null, 2) + "\n");
     let binary = "";
     for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
     const blob = await call("/git/blobs", "POST", { content: btoa(binary), encoding: "base64" });
-    if (!blob || !blob.sha) return null;
+    if (!blob || !blob.sha) return { error: fail || "blob failed" };
     tree.push({ path: SECTION_FILE(section.key), mode: "100644", type: "blob", sha: blob.sha });
   }
   const newTree = await call("/git/trees", "POST", { base_tree: parentCommit.tree.sha, tree });
-  if (!newTree || !newTree.sha) return null;
+  if (!newTree || !newTree.sha) return { error: fail || "tree failed" };
   const message = `Update ${changed.map((item) => item.key).join(", ")} (${role})`;
   const newCommit = await call("/git/commits", "POST", { message, tree: newTree.sha, parents: [parent] });
-  if (!newCommit || !newCommit.sha) return null;
+  if (!newCommit || !newCommit.sha) return { error: fail || "commit failed" };
   const updated = await call(`/git/refs/heads/${encodeURIComponent(branch)}`, "PATCH", { sha: newCommit.sha, force: false });
-  if (!updated) return null;
+  if (!updated) return { error: fail || "ref update failed" };
   return { commitSha: newCommit.sha, sections: changed.map((item) => item.key) };
 }
 
@@ -588,7 +594,7 @@ export async function handleGitAdmin(request, env) {
     } catch {}
     try { await writeContentMeta(env, { githubSynced, updatedAt: new Date().toISOString(), sections: sectionResults }); } catch {}
     try { await dropLegacyContent(env); } catch {}
-    return json({ ok: true, sha: nextSha, githubSynced, sections: sectionResults, content: body.content, role: auth.role });
+    return json({ ok: true, sha: nextSha, githubSynced, batchError, sections: sectionResults, content: body.content, role: auth.role });
   }
   return json({ error: "D1 content storage is not configured" }, 503);
 }
