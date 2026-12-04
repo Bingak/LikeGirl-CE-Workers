@@ -7,5 +7,14 @@
     "name": "Bing",
     "city": "邯郸市",
     "label": "丛台区"
+  },
+  "girl": {
+    "coords": [
+      112.528524,
+      32.990313
+    ],
+    "name": "Yoren",
+    "city": "南阳市",
+    "label": "卧龙区"
   }
 }
