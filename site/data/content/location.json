@@ -6,7 +6,8 @@
     ],
     "name": "Bing",
     "city": "邯郸市",
-    "label": "丛台区"
+    "label": "丛台区",
+    "avatar": ""
   },
   "girl": {
     "coords": [
