@@ -68,7 +68,8 @@ function locationProjection(content) {
   const items = [loc.boy,loc.girl].filter(p=>p.coords).map(p=>({name:p.name||'',city:p.city||p.label||'',label:p.city||p.label||'',coords:p.coords,avatar:p.avatar||''}));
   let distanceKm = null; const a=coords(loc.boy), b=coords(loc.girl);
   if (a?.length===2 && b?.length===2) { const rad=Math.PI/180, lat1=Number(a[1])*rad,lat2=Number(b[1])*rad,dlon=(Number(b[0])-Number(a[0]))*rad,dlat=lat2-lat1,x=Math.sin(dlat/2)**2+Math.cos(lat1)*Math.cos(lat2)*Math.sin(dlon/2)**2; if ([...a,...b].every(v=>Number.isFinite(Number(v)))) distanceKm=Math.round(6371*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x))*10)/10; }
-  loc.distanceKm=distanceKm; loc.lovers=items.reverse(); return loc;
+  // Order matters: index 0 is the boy (left), index 1 the girl (right).
+  loc.distanceKm=distanceKm; loc.lovers=items; return loc;
 }
 function imageList(value) {
   if (Array.isArray(value)) return value.filter(v => typeof v === 'string' && v.trim());

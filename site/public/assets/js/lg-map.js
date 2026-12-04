@@ -1850,11 +1850,12 @@ const addLoversMarkers = (map, lovers) => {
     // 更新顶部情侣面板信息
     const loversPanel = document.getElementById('lovers-panel');
     if (loversPanel) {
-        document.getElementById('lover-left-avatar').src = lover1.avatar || '/uploads/me_yoren.jpg';
+        // lover1 固定是男生（左侧「我」），lover2 是女生（右侧「TA」）。
+        document.getElementById('lover-left-avatar').src = lover1.avatar || '/uploads/me_bing.jpg';
         document.getElementById('lover-left-name').textContent = lover1.name;
         document.getElementById('lover-left-location').textContent = lover1.label;
 
-        document.getElementById('lover-right-avatar').src = lover2.avatar || '/uploads/me_bing.jpg';
+        document.getElementById('lover-right-avatar').src = lover2.avatar || '/uploads/me_yoren.jpg';
         document.getElementById('lover-right-name').textContent = lover2.name;
         document.getElementById('lover-right-location').textContent = lover2.label;
 

@@ -789,8 +789,8 @@
         var people = rows(loc.lovers);
         var siteInfo = data.site && typeof data.site === 'object' ? data.site : {};
         var loverDefaults = [
-            { name: text(siteInfo.girl || 'Yoren'), avatar: text(loc.girl && loc.girl.avatar || '/uploads/me_yoren.jpg') },
-            { name: text(siteInfo.boy || 'Bing'), avatar: text(loc.boy && loc.boy.avatar || '/uploads/me_bing.jpg') }
+            { name: text(siteInfo.boy || 'Bing'), avatar: text(loc.boy && loc.boy.avatar || '/uploads/me_bing.jpg') },
+            { name: text(siteInfo.girl || 'Yoren'), avatar: text(loc.girl && loc.girl.avatar || '/uploads/me_yoren.jpg') }
         ];
         ['left', 'right'].forEach(function (side, index) {
             var person = people[index] || loverDefaults[index] || {};

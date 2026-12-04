@@ -345,7 +345,8 @@ def _location(content):
         if _usable(p.get("coords")):
             items.append({"name":p.get("name", ""), "label":p.get("label", p.get("city", "")), "coords":p["coords"], "avatar":p.get("avatar", "")})
     loc["distanceKm"] = dist
-    loc["lovers"] = list(reversed(items))
+    # 与 worker 投影保持一致：第 0 位是男生（左侧「我」），第 1 位是女生（右侧「TA」）。
+    loc["lovers"] = list(items)
     return loc
 
 
