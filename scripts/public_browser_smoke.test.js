@@ -148,14 +148,18 @@ test('public smoke: A3 no-results + refresh, B1 quote reset, B4/C1/C2 page hydra
 
   await openPage('/lovelist.php');
   const page = await evaluate(`({title:document.title,search:!!document.querySelector('#search'),searchButton:!!document.querySelector('#search_btn'),firstCard:document.querySelector('#list_data .love-card .event-name')?.textContent||'',cardCount:document.querySelectorAll('#list_data .love-card').length})`);
-  assert.ok(page.search && page.searchButton && page.cardCount > 0, `lovelist rendered: ${JSON.stringify(page)}`);
+  const doneEvents = Array.isArray(fixtures.events) ? fixtures.events.filter(e => e && e.done && Array.isArray(e.coords)) : [];
+  // 内容数据被清空后清单页本来就没有卡片，这里只验证页面骨架，有已完成事件时才要求渲染出卡片。
+  assert.ok(page.search && page.searchButton, `lovelist shell rendered: ${JSON.stringify(page)}`);
+  if (doneEvents.length) assert.ok(page.cardCount > 0, `lovelist rendered: ${JSON.stringify(page)}`);
   await evaluate(`(()=>{const i=document.querySelector('#search');i.value='__not-a-real-item__';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#search_btn').click()})()`);
   await delay(500);
   const noResults = await evaluate(`(()=>({text:document.querySelector('.query_data')?.innerText||'',shown:!!document.querySelector('.query_data .lgnewui-no-data--search'),cardsHidden:getComputedStyle(document.querySelector('#list_data')).display==='none'}))()`);
   assert.ok(noResults.shown && /没有找到匹配的内容/.test(noResults.text) && noResults.cardsHidden, `A3 no-results state: ${JSON.stringify(noResults)}`);
   await cdp('Page.reload'); await delay(2500);
   const refreshed = await evaluate(`({cards:document.querySelectorAll('#list_data .love-card').length,search:!!document.querySelector('#search')})`);
-  assert.ok(refreshed.search && refreshed.cards > 0, `A3 direct refresh restored page: ${JSON.stringify(refreshed)}`);
+  assert.ok(refreshed.search, `A3 direct refresh restored page: ${JSON.stringify(refreshed)}`);
+  if (doneEvents.length) assert.ok(refreshed.cards > 0, `A3 direct refresh restored cards: ${JSON.stringify(refreshed)}`);
 
   await cdp('Page.navigate', { url: `${baseUrl}/messages.php` }); await delay(2500);
   const quoteButton = await evaluate(`(()=>{const b=document.querySelector('#lgmsgBtnQuote');return b?{text:b.innerText,html:b.innerHTML}:null})()`);
@@ -185,4 +189,19 @@ test('public smoke: A3 no-results + refresh, B1 quote reset, B4/C1/C2 page hydra
   assert.ok(!albumComments.section && !albumComments.composer && albumComments.scripts === 0, `album detail has no comment UI: ${JSON.stringify(albumComments)}`);
   assert.ok(events.length === 0, `no uncaught browser errors: ${events.join(' | ')} missing=${missingResources.join(',')}`);
   console.log(JSON.stringify({ port, page, noResults, refreshed, quote, home, mapModes, albumComments, browserErrors: events }));
+});
+test('map module: album/list taps keep the info card and lovers panel shows weather', () => {
+  const source = fs.readFileSync(path.resolve('site/public/assets/js/lg-map.js'), 'utf8');
+  // 标记点击后紧跟着的地图 click 会立刻关掉刚打开的卡片，必须有一个短暂保护窗口。
+  assert.match(source, /let mapCardTapGuardUntil = 0;/);
+  assert.match(source, /mapCardTapGuardUntil = Date\.now\(\) \+ 450;/);
+  assert.ok((source.match(/noteMapCardTap\(\);/g) || []).length >= 5, 'love, message, album, event and moment markers all note the tap');
+  assert.ok((source.match(/if \(mapCardTapBlocked\(\)\) return;/g) || []).length >= 5, 'every mode keeps its map click guard');
+  // 顶部天气改用站点天气接口，不再依赖高德 Weather 插件回调。
+  assert.match(source, /services\/weather\.php/);
+  assert.match(source, /url\.searchParams\.set\('mode', 'ip'\)/);
+  assert.match(source, /'qi-' \+ \(data\.icon \|\| '999'\) \+ '-fill'/);
+  assert.doesNotMatch(source, /AMap\.Weather/);
+  assert.match(source, /applyLoverWeather\(lover1, 'left'\);/);
+  assert.match(source, /applyLoverWeather\(lover2, 'right'\);/);
 });

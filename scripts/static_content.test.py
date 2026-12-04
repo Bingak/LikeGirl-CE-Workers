@@ -13,7 +13,9 @@ class StaticContentTests(unittest.TestCase):
     def test_relationship_and_site_start_dates_remain_distinct(self):
         content = json.loads((ROOT / 'site' / 'data' / 'site-content.json').read_text(encoding='utf-8'))
         self.assertEqual(content['site']['startTime'], '2026-11-08T13:20:00+08:00')
-        self.assertEqual(content['site']['siteStartTime'], '2026-11-30')
+        # 建站日期由用户在后台自由修改，这里只要求它是合法日期且与相恋时间分开保存。
+        self.assertRegex(content['site']['siteStartTime'], r'^\d{4}-\d{2}-\d{2}$')
+        self.assertNotEqual(content['site']['siteStartTime'], content['site']['startTime'][:10])
         script = (ROOT / 'site' / 'src' / 'site-content.js').read_text(encoding='utf-8')
         self.assertIn('startCounter(config.startTime)', script)
         self.assertIn('siteRuntime(site.siteStartTime)', script)

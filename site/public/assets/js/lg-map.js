@@ -10,6 +10,17 @@ window._mapCardNav = function (url, e) {
     return false;
 };
 
+// 移动端点击标记后，地图自身的 click 会立刻触发；给一个短暂保护窗口，
+// 避免卡片刚打开就被同一次点击关掉（留言 / 相册 / 清单 / 点点滴滴统一走这里）。
+let mapCardTapGuardUntil = 0;
+const noteMapCardTap = () => { mapCardTapGuardUntil = Date.now() + 450; };
+const mapCardTapBlocked = () => Date.now() < mapCardTapGuardUntil;
+
+// 打开模式卡片后刷新懒加载图片，行为与留言模式的卡片保持一致。
+const refreshMapCardMedia = () => {
+    setTimeout(() => { if (window.lazyLoadInstance) window.lazyLoadInstance.update(); }, 50);
+};
+
 // 全局事件委托：在捕获阶段拦截地图卡片链接点击（高德地图 InfoWindow 会吞掉冒泡事件）
 document.addEventListener('click', function (e) {
     // 优先处理展开照片按钮（阻止外层 map-card-link 的跳转）
@@ -849,93 +860,6 @@ const formatDistance = (km) => {
     } else {
         return `${Math.round(km)} KM`;
     }
-};
-
-// 天气图标映射
-const weatherIconMap = {
-    '晴': 'ri-sun-line',
-    '多云': 'ri-cloudy-line',
-    '阴': 'ri-cloudy-2-line',
-    '小雨': 'ri-drizzle-line',
-    '中雨': 'ri-rainy-line',
-    '大雨': 'ri-heavy-showers-line',
-    '暴雨': 'ri-thunderstorms-line',
-    '雷阵雨': 'ri-thunderstorms-line',
-    '阵雨': 'ri-showers-line',
-    '小雪': 'ri-snowy-line',
-    '中雪': 'ri-snowy-line',
-    '大雪': 'ri-heavy-showers-line',
-    '雾': 'ri-mist-line',
-    '霾': 'ri-haze-line',
-    '沙尘暴': 'ri-sun-foggy-line',
-    '浮尘': 'ri-sun-foggy-line',
-    '扬沙': 'ri-sun-foggy-line',
-    '风': 'ri-windy-line',
-    '大风': 'ri-windy-line'
-};
-
-// 获取天气图标类名
-const getWeatherIcon = (weather) => {
-    if (!weather) return 'ri-map-pin-line';
-    for (const [key, icon] of Object.entries(weatherIconMap)) {
-        if (weather.includes(key)) return icon;
-    }
-    return 'ri-sun-foggy-line';
-};
-
-// 通过经纬度获取天气信息（使用高德 JS API 插件）
-const getWeatherByLocation = (lng, lat) => {
-    return new Promise((resolve) => {
-        // 先逆地理编码获取城市
-        AMap.plugin('AMap.Geocoder', () => {
-            const geocoder = new AMap.Geocoder();
-            geocoder.getAddress([lng, lat], (status, result) => {
-                mapDebugLog('📍 逆地理编码结果:', { status, result });
-
-                if (status !== 'complete' || !result.regeocode) {
-                    mapDebugWarn('逆地理编码失败:', status, result);
-                    resolve(null);
-                    return;
-                }
-
-                const addressComponent = result.regeocode.addressComponent;
-                const city = addressComponent.city || addressComponent.province;
-                const district = addressComponent.district;
-
-                mapDebugLog('🏙️ 解析到城市:', { city, district, addressComponent });
-
-                // 使用天气插件获取天气
-                AMap.plugin('AMap.Weather', () => {
-                    const weather = new AMap.Weather();
-                    weather.getLive(city, (err, data) => {
-                        mapDebugLog('🌤️ 天气数据:', { err, data });
-
-                        if (err || !data) {
-                            mapDebugWarn('天气获取失败:', err);
-                            // 即使天气失败，也返回城市信息
-                            resolve({
-                                city: district || city,
-                                weather: null,
-                                temperature: null,
-                                icon: 'ri-map-pin-line'
-                            });
-                            return;
-                        }
-
-                        const weatherResult = {
-                            city: district || city,
-                            weather: data.weather,
-                            temperature: data.temperature,
-                            icon: getWeatherIcon(data.weather)
-                        };
-
-                        mapDebugLog('✅ 最终天气结果:', weatherResult);
-                        resolve(weatherResult);
-                    });
-                });
-            });
-        });
-    });
 };
 
 // 更新情侣面板的距离模式
@@ -1804,6 +1728,49 @@ const initializeApp = async () => {
 };
 
 
+// 顶部情侣面板天气：优先走站点自己的天气接口（与首页天气卡片同一数据源），
+// 高德天气插件在部分网络/密钥权限下不会回调，导致面板一直只有地点没有天气。
+const fetchLoverWeather = (lover) => {
+    const coords = Array.isArray(lover.coords) && lover.coords.length === 2 ? lover.coords : null;
+    const city = lover.city || lover.label || '';
+    if (!coords && !city) return Promise.resolve(null);
+    const base = (window.LG_CONFIG && window.LG_CONFIG.siteBase) || '';
+    const url = new URL(base + 'services/weather.php', window.location.origin);
+    // 使用情侣本人的坐标查询；接口不会持久化访客坐标，这里只用于本次天气请求。
+    url.searchParams.set('mode', 'ip');
+    if (coords) {
+        url.searchParams.set('lng', coords[0]);
+        url.searchParams.set('lat', coords[1]);
+    }
+    if (city) url.searchParams.set('city', city);
+    return fetch(url.toString(), { headers: { Accept: 'application/json' } })
+        .then(r => r.ok ? r.json() : null)
+        .then(payload => (payload && payload.code === 200 && payload.data) ? payload.data : null)
+        .catch(() => null);
+};
+
+const applyLoverWeather = (lover, side) => {
+    fetchLoverWeather(lover).then(data => {
+        const iconEl = document.getElementById('lover-' + side + '-weather-icon');
+        const labelEl = document.getElementById('lover-' + side + '-location');
+        if (!data) {
+            // 天气接口失败时退回定位文案，并去掉一直转圈的图标。
+            if (iconEl) iconEl.className = '';
+            if (labelEl) labelEl.textContent = lover.label || lover.city || '';
+            return;
+        }
+        if (iconEl) iconEl.className = 'qi-' + (data.icon || '999') + '-fill';
+        if (labelEl) {
+            const city = data.city || lover.city || lover.label || '';
+            const bits = [city];
+            // 手机端顶部卡片窄，只保留城市与温度，避免天气文案被截断。
+            if (data.desc && window.innerWidth >= 560) bits.push(data.desc);
+            if (Number.isFinite(Number(data.temp))) bits.push(Math.round(Number(data.temp)) + '°C');
+            labelEl.textContent = bits.filter(Boolean).join(' · ');
+        }
+    });
+};
+
 // 添加情侣标记和连线
 const addLoversMarkers = (map, lovers) => {
     if (lovers.length < 2) return;
@@ -1866,38 +1833,9 @@ const addLoversMarkers = (map, lovers) => {
         // 更新距离模式
         updateLoversPanelMode(distance);
 
-        // 异步获取天气信息（使用 JS API 插件）
-        // 获取左侧天气
-        if (lover1Located) {
-            getWeatherByLocation(lover1Coords[0], lover1Coords[1]).then(weather => {
-                if (weather) {
-                    const leftIcon = document.getElementById('lover-left-weather-icon');
-                    const leftLocation = document.getElementById('lover-left-location');
-                    if (leftIcon) leftIcon.className = weather.icon;
-                    if (leftLocation) {
-                        leftLocation.textContent = weather.weather
-                            ? `${weather.city} · ${weather.weather}`
-                            : weather.city;
-                    }
-                }
-            });
-        }
-
-        // 获取右侧天气
-        if (lover2Located) {
-            getWeatherByLocation(lover2Coords[0], lover2Coords[1]).then(weather => {
-                if (weather) {
-                    const rightIcon = document.getElementById('lover-right-weather-icon');
-                    const rightLocation = document.getElementById('lover-right-location');
-                    if (rightIcon) rightIcon.className = weather.icon;
-                    if (rightLocation) {
-                        rightLocation.textContent = weather.weather
-                            ? `${weather.city} · ${weather.weather}`
-                            : weather.city;
-                    }
-                }
-            });
-        }
+        // 顶部天气：走站点天气接口（与首页天气卡片同源），失败时只显示定位文案。
+        applyLoverWeather(lover1, 'left');
+        applyLoverWeather(lover2, 'right');
 
         setTimeout(() => {
             loversPanel.classList.add('show');
@@ -1929,7 +1867,9 @@ const addLoversMarkers = (map, lovers) => {
             anchor: 'center'
         });
 
-        marker.on('click', () => {
+        marker.on('click', (ev) => {
+            noteMapCardTap();
+            if (ev && ev.originEvent && ev.originEvent.stopPropagation) ev.originEvent.stopPropagation();
             openLoverCard(marker, currentLover, otherLover, coords);
         });
 
@@ -1938,6 +1878,7 @@ const addLoversMarkers = (map, lovers) => {
 
     // 点击地图关闭信息窗口
     map.on('click', () => {
+        if (mapCardTapBlocked()) return;
         loverInfoWindow.close();
     });
 
@@ -2361,6 +2302,7 @@ const addFootprintMarkers = (map, markersData) => {
 
     // 点击地图空白处关闭信息窗口
     map.on('click', () => {
+        if (mapCardTapBlocked()) return;
         infoWindow.close();
         currentMarker = null;
     });
@@ -2375,6 +2317,7 @@ const addFootprintMarkers = (map, markersData) => {
     const openInfoWindow = (position, content) => {
         infoWindow.setContent(content);
         infoWindow.open(map, position);
+        refreshMapCardMedia();
         // 表情清单是异步加载的；拿到后重绘当前打开的气泡，把短码换成表情图。
         mapOwoRefresh = () => {
             if (!currentMarker || !currentMarker._bindData) return;
@@ -2440,7 +2383,9 @@ const addFootprintMarkers = (map, markersData) => {
         marker._index = index;
         marker._info = info;
 
-        marker.on('click', () => {
+        marker.on('click', (ev) => {
+            noteMapCardTap();
+            if (ev && ev.originEvent && ev.originEvent.stopPropagation) ev.originEvent.stopPropagation();
             // 如果点击同一个标记，关闭卡片
             if (currentMarker === marker) {
                 infoWindow.close();
@@ -3030,6 +2975,7 @@ const addAlbumMarkers = (map, albumsData) => {
 
     // 点击地图空白处关闭信息窗口
     map.on('click', () => {
+        if (mapCardTapBlocked()) return;
         infoWindow.close();
         currentMarker = null;
     });
@@ -3070,7 +3016,9 @@ const addAlbumMarkers = (map, albumsData) => {
         marker._bindData = info.albumData;
         marker._bindPosition = position;
 
-        marker.on('click', () => {
+        marker.on('click', (ev) => {
+            noteMapCardTap();
+            if (ev && ev.originEvent && ev.originEvent.stopPropagation) ev.originEvent.stopPropagation();
             if (currentMarker === marker) {
                 infoWindow.close();
                 currentMarker = null;
@@ -3085,6 +3033,7 @@ const addAlbumMarkers = (map, albumsData) => {
                 map.setCenter([info.longitude, info.latitude]);
                 infoWindow.setContent(createAlbumInfoWindow(info.albumData));
                 infoWindow.open(map, position);
+                refreshMapCardMedia();
             } else {
                 isZoomingToShow = true;
                 map.setZoomAndCenter(targetZoom, [info.longitude, info.latitude], false, 300);
@@ -3092,6 +3041,7 @@ const addAlbumMarkers = (map, albumsData) => {
                     isZoomingToShow = false;
                     infoWindow.setContent(createAlbumInfoWindow(info.albumData));
                     infoWindow.open(map, position);
+                    refreshMapCardMedia();
                 }, 700);
             }
         });
@@ -3463,6 +3413,7 @@ const addEventMarkers = (map, eventsData) => {
 
     // 点击地图空白处关闭信息窗口
     map.on('click', () => {
+        if (mapCardTapBlocked()) return;
         infoWindow.close();
         currentMarker = null;
     });
@@ -3502,7 +3453,9 @@ const addEventMarkers = (map, eventsData) => {
         marker._bindData = info.eventData;
         marker._bindPosition = position;
 
-        marker.on('click', () => {
+        marker.on('click', (ev) => {
+            noteMapCardTap();
+            if (ev && ev.originEvent && ev.originEvent.stopPropagation) ev.originEvent.stopPropagation();
             if (currentMarker === marker) {
                 infoWindow.close();
                 currentMarker = null;
@@ -3517,6 +3470,7 @@ const addEventMarkers = (map, eventsData) => {
                 map.setCenter([info.longitude, info.latitude]);
                 infoWindow.setContent(createEventInfoWindow(info.eventData));
                 infoWindow.open(map, position);
+                refreshMapCardMedia();
             } else {
                 isZoomingToShow = true;
                 map.setZoomAndCenter(targetZoom, [info.longitude, info.latitude], false, 300);
@@ -3524,6 +3478,7 @@ const addEventMarkers = (map, eventsData) => {
                     isZoomingToShow = false;
                     infoWindow.setContent(createEventInfoWindow(info.eventData));
                     infoWindow.open(map, position);
+                    refreshMapCardMedia();
                 }, 700);
             }
         });
@@ -3999,6 +3954,7 @@ const addMomentsMarkers = (map, momentsData) => {
 
     // 点击地图空白处关闭信息窗口
     map.on('click', () => {
+        if (mapCardTapBlocked()) return;
         infoWindow.close();
         currentMarker = null;
     });
@@ -4037,7 +3993,9 @@ const addMomentsMarkers = (map, momentsData) => {
         marker._bindData = info.momentData;
         marker._bindPosition = position;
 
-        marker.on('click', () => {
+        marker.on('click', (ev) => {
+            noteMapCardTap();
+            if (ev && ev.originEvent && ev.originEvent.stopPropagation) ev.originEvent.stopPropagation();
             if (currentMarker === marker) {
                 infoWindow.close();
                 currentMarker = null;
@@ -4052,6 +4010,7 @@ const addMomentsMarkers = (map, momentsData) => {
                 map.setCenter([info.longitude, info.latitude]);
                 infoWindow.setContent(createMomentInfoWindow(info.momentData));
                 infoWindow.open(map, position);
+                refreshMapCardMedia();
             } else {
                 isZoomingToShow = true;
                 map.setZoomAndCenter(targetZoom, [info.longitude, info.latitude], false, 300);
@@ -4059,6 +4018,7 @@ const addMomentsMarkers = (map, momentsData) => {
                     isZoomingToShow = false;
                     infoWindow.setContent(createMomentInfoWindow(info.momentData));
                     infoWindow.open(map, position);
+                    refreshMapCardMedia();
                 }, 700);
             }
         });
