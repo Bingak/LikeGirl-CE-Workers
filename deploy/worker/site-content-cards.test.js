@@ -1,0 +1,206 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const source = fs.readFileSync(path.join(root, 'site/src/site-content.js'), 'utf8');
+
+test('build injects hydrator in homepage and direct subpages', () => {
+  const deploy = fs.readFileSync(path.join(root, 'scripts/build_site.py'), 'utf8');
+  const helper = deploy.slice(deploy.indexOf('def ensure_site_content_script'), deploy.indexOf('def ensure_engagement_client'));
+  assert.ok(helper.includes('page-index.js'));
+  assert.ok(helper.includes('site-content.js'));
+  assert.ok(deploy.includes("for page in WORK.rglob('*')"));
+  const helperMatch = helper.match(/script = '([^']+)'/);
+  assert.ok(helperMatch && helperMatch[1].includes('site-content.js'));
+  assert.equal(helperMatch[1].endsWith('\\n'), true, 'injected script should end with a newline escape');
+  assert.ok(helper.includes("html.replace('</body>'"));
+});
+
+function makeDom(selectors) {
+  const nodes = new Map();
+  function element(selector) {
+    if (!nodes.has(selector)) nodes.set(selector, {
+      textContent: '', children: [], style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {} },
+      replaceChildren(...children) { this.children = children; }, appendChild(child) { this.children.push(child); },
+      querySelector(selector) { return element(selector); },
+      querySelectorAll() { return []; },
+      getAttribute(name) { return this._attributes && this._attributes[name] || ''; },
+      addEventListener() {}, removeEventListener() {},
+      setAttribute() {}, removeAttribute() {}, set hidden(value) { this._hidden = value; },
+      scrollIntoView() {}, closest(selector) { return selector === '.lgnewui-widget' ? element('.checklist-widget') : null; }, get parentElement() { return element('.parent-widget'); },
+      append(value) { this.textContent += value; }, set href(value) { this._href = value; },
+    });
+    return nodes.get(selector);
+  }
+  let ready;
+  const document = {
+    readyState: 'loading',
+    querySelector(selector) {
+      if (selector === '.lgnewui-lovelist-completed') return element(selector);
+      if (selector === '.lgnewui-lovelist-total') return element(selector);
+      if (selector === '.lgnewui-num-huge span') return element(selector);
+      if (selector === '.lgnewui-progress__bar') return element(selector);
+      if (selector === '.lgnewui-progress__label') return element(selector);
+      if (selector.includes('lgnewui-loveday-grid')) return element('#loveday-list .lgnewui-loveday-grid');
+      if (selector === '.lgnewui-stats-num') return element(this._statValueSelector || '.stat-value-');
+      if (selector === '.img-male') return element(selector);
+      if (selector === '.img-female') return element(selector);
+      return selectors.includes(selector) ? element(selector) : null;
+    },
+    querySelectorAll() { return []; },
+    createElement(tag) { return { tag, children: [], appendChild(child) { this.children.push(child); }, setAttribute() {}, removeAttribute() {}, set textContent(value) { this._text = value; }, get textContent() { return this._text || ''; } }; },
+    createDocumentFragment() { return { children: [], appendChild(child) { this.children.push(child); }, get childNodes() { return this.children; } }; },
+    addEventListener(name, callback) { if (name === 'DOMContentLoaded') ready = callback; },
+    dispatchEvent() {},
+  };
+  return { nodes, document, runReady(callback) { if (callback) ready = callback; if (ready) ready(); } };
+}
+
+function boot(data, selectors) {
+  const dom = makeDom(selectors);
+  const window = {
+    LG_CONFIG: { siteBase: '/', siteId: 'test' },
+    location: { origin: 'https://example.test', pathname: '/', search: '', hash: '' },
+    URL, CustomEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init); } },
+    fetch: async () => ({ ok: true, json: async () => data }), addEventListener() {}, console,
+  };
+  vm.runInNewContext(source, { window, document: dom.document, URL, console });
+  dom.runReady();
+  return { ...dom, window };
+}
+
+const baseData = {
+  site: {}, location: {}, status: [], albums: [], moments: [], milestones: [], loveDays: [],
+  events: [
+    { id: 1, name: 'Done', done: true },
+    { id: 2, name: 'Pending', done: false },
+    { id: 3, name: 'Legacy done', done: true },
+  ],
+};
+
+test('hydrator derives homepage checklist counts from canonical events', async () => {
+  const selectors = ['.lgnewui-lovelist-completed', '.lgnewui-lovelist-total', '.lgnewui-num-huge span', '.lgnewui-progress__bar', '.lgnewui-num-suffix'];
+  const { nodes, window } = boot(baseData, selectors);
+  await window.LGSiteContent.ready;
+  assert.equal(nodes.get('.lgnewui-lovelist-completed').textContent, '2');
+  assert.equal(nodes.get('.lgnewui-lovelist-total').textContent, '3');
+  assert.equal(nodes.get('.lgnewui-num-huge span').textContent, '67');
+  assert.equal(nodes.get('.lgnewui-progress__bar').style.width, '67%');
+  assert.equal(nodes.get('.lgnewui-num-suffix').textContent, '%');
+});
+
+test('hydrator updates stat cards from live counts and message total (点滴 counts articles, not the retired moments feed)', async () => {
+  const selectors = ['.lgnewui-stats-title[data-lg-tip]', '.lgnewui-stats-num'];
+  const { nodes, window, document } = boot({ ...baseData, articles: [{ id: 1 }], moments: [{ id: 1 }, { id: 2 }, { id: 3 }], albums: [{ code: 'a' }, { code: 'b' }], messages: [{ id: 1 }], stats: { messages: { total: 42 } }, timeline: [{ id: 1 }, { id: 2 }, { id: 3 }] }, selectors);
+  const labels = ['点滴', '相册', '留言', '轨迹'];
+  const titleNodes = [];
+  labels.forEach((label, index) => {
+    const title = { getAttribute: () => label, closest: () => ({ querySelector: () => nodes.get('.stat-value-' + label) }) };
+    nodes.set('.stat-title-' + label, title);
+    titleNodes.push(title);
+    title.getAttribute = () => label;
+    title.closest = () => ({ querySelector: () => nodes.get('.stat-value-' + label) });
+    nodes.set('.stat-value-' + label, { textContent: '', dataset: {} });
+  });
+  const originalQuerySelector = document.querySelector;
+  document.querySelector = function (selector) {
+    if (selector === '.lgnewui-stats-num') return nodes.get('.stat-value-点滴');
+    return originalQuerySelector.call(this, selector);
+  };
+  document.querySelectorAll = function (selector) { return selector === '.lgnewui-stats-title[data-lg-tip]' ? titleNodes : []; };
+  await window.LGSiteContent.ready;
+  assert.deepEqual(labels.map(label => nodes.get('.stat-value-' + label).textContent), ['1', '2', '42', '3']);
+});
+
+test('trajectory statistic counts timeline rows and ignores legacy footprint items', async () => {
+  const selectors = ['.lgnewui-stats-title[data-lg-tip]', '.lgnewui-stats-num'];
+  const data = { ...baseData, moments: [], albums: [], messages: [], milestones: [{ title: '纪念日' }, { title: '站点周年' }], timeline: [] };
+  const { nodes, window, document } = boot(data, selectors);
+  const title = { getAttribute: () => '轨迹', closest: () => ({ querySelector: () => nodes.get('.stat-value-轨迹') }) };
+  const value = { textContent: '', dataset: {} };
+  nodes.set('.stat-value-轨迹', value);
+  document.querySelector = selector => selector === '.lgnewui-stats-num' ? value : null;
+  document.querySelectorAll = selector => selector === '.lgnewui-stats-title[data-lg-tip]' ? [title] : [];
+  await window.LGSiteContent.ready;
+  assert.equal(value.textContent, '0');
+
+  const withTimeline = { ...baseData, moments: [], albums: [], messages: [], milestones: [], timeline: [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }] };
+  const second = boot(withTimeline, selectors);
+  const secondTitle = { getAttribute: () => '轨迹', closest: () => ({ querySelector: () => second.nodes.get('.stat-value-轨迹') }) };
+  const secondValue = { textContent: '', dataset: {} };
+  second.nodes.set('.stat-value-轨迹', secondValue);
+  second.document.querySelector = selector => selector === '.lgnewui-stats-num' ? secondValue : null;
+  second.document.querySelectorAll = selector => selector === '.lgnewui-stats-title[data-lg-tip]' ? [secondTitle] : [];
+  await second.window.LGSiteContent.ready;
+  assert.equal(secondValue.textContent, '4');
+});
+
+test('hydrator preserves server-rendered status when runtime status is absent and formats elapsed timestamps', async () => {
+  const selectors = ['.img-male', '.img-female'];
+  const dom = makeDom(selectors);
+  const male = dom.document.querySelector('.img-male');
+  const maleStatus = { textContent: '1天前', classList: { toggle() {} } };
+  male.querySelector = selector => selector === '.lgewui-head-avatar-status-text em' ? maleStatus : null;
+  const female = dom.document.querySelector('.img-female');
+  const femaleStatus = { textContent: '离线', classList: { toggle() {} } };
+  female.querySelector = selector => selector === '.lgewui-head-avatar-status-text em' ? femaleStatus : selector === '.lgewui-head-avatar-status-text' ? { classList: { toggle() {} } } : null;
+  const window = {
+    LG_CONFIG: { siteBase: '/', siteId: 'test' }, location: { origin: 'https://example.test', pathname: '/', search: '', hash: '' },
+    URL, CustomEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init); } },
+    fetch: async () => ({ ok: true, json: async () => ({ ...baseData, site: { boy: 'Bing', girl: 'Yoren' }, location: { boy: {}, girl: {} }, status: [{ role: 'bing', updated_at: Date.now() - 25 * 60 * 60 * 1000 }, { role: 'yoren', text: '离线', offline: true }] }) }),
+    addEventListener() {}, console,
+  };
+  vm.runInNewContext(source, { window, document: dom.document, URL, console });
+  dom.runReady();
+  await window.LGSiteContent.ready;
+  assert.equal(maleStatus.textContent, '1天前');
+  assert.equal(femaleStatus.textContent, '离线');
+});
+
+test('hydrator consumes direct location shape and keeps Love Days separate from milestones', async () => {
+  const selectors = ['#loveday-list .lgnewui-loveday-grid', '#love-distance-text', '#love-distance-text-panel'];
+  const data = { ...baseData, events: [], location: { boy: { name: 'Bing', coords: [0, 0] }, girl: { name: 'Yoren', coords: [1, 0] }, distanceKm: 111.2 }, milestones: [{ title: '建站啦', date: '2026-11-30' }], loveDays: [] };
+  const { nodes, window } = boot(data, selectors);
+  await window.LGSiteContent.ready;
+  assert.equal(nodes.get('#love-distance-text').textContent, '111.2 km');
+  const loveDayGrid = nodes.get('#loveday-list .lgnewui-loveday-grid');
+  assert.equal(loveDayGrid.children[0].children[0].textContent, '暂无纪念日');
+});
+
+test('homepage message cards hydrate from live Durable Object message-list data', async () => {
+  let refreshed = 0, event = null;
+  const track = { children: [], replaceChildren(...children) { this.children = children; }, appendChild(child) { this.children.push(child); } };
+  const dom = makeDom([]);
+  dom.document.querySelector = selector => selector === '.lgnewui-home-message-track' ? track : null;
+  dom.document.dispatchEvent = e => { if (e.type === 'lg:site-content:messages') { event = e; refreshed++; } };
+  const content = { ...baseData, messages: [] };
+  const liveMessage = { id: 'live-1', text: 'live visitor note', name: 'Visitor', timeStr: 'now' };
+  const fetchUrls = [];
+  const window = {
+    LG_CONFIG: { siteBase: '/', siteId: 'test' },
+    location: { origin: 'https://example.test', pathname: '/', search: '' }, URL,
+    CustomEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init); } },
+    fetch: async url => {
+      fetchUrls.push(String(url));
+      const isMessageList = String(url).includes('/services/message-list.php');
+      return { ok: true, json: async () => isMessageList
+        ? { code: 200, data: { items: [liveMessage], pagination: { total: 1 } } }
+        : content };
+    },
+    addEventListener() {}, console,
+  };
+  vm.runInNewContext(source, { window, document: dom.document, URL, console });
+  dom.runReady();
+  const hydrated = await window.LGSiteContent.ready;
+  assert.equal(fetchUrls.length, 2, 'fetches the published content and DO-backed public message list');
+  assert.ok(fetchUrls.some(url => url.includes('/services/message-list.php')));
+  assert.equal(track.children.length, 1);
+  assert.equal(track.children[0].children.at(-1).textContent, 'live visitor note');
+  assert.equal(hydrated.stats.messages.total, 1);
+  assert.equal(refreshed, 1);
+  assert.deepEqual(Array.from(event.detail), [liveMessage]);
+});

@@ -1,0 +1,13 @@
+{
+  "code": 200,
+  "msg": "查询成功",
+  "data": {
+    "items": [],
+    "pagination": {
+      "page": 1,
+      "limit": 50,
+      "total": 0,
+      "has_more": false
+    }
+  }
+}

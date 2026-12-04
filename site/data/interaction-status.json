@@ -1,0 +1,15 @@
+{
+  "code": 200,
+  "msg": "ok",
+  "data": {
+    "items": [
+      {
+        "target_type": "article",
+        "target_id": "3",
+        "like_count": 0,
+        "view_count": 0,
+        "liked": false
+      }
+    ]
+  }
+}

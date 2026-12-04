@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url>
+  <loc>http://loveylove.cn/</loc>
+  <lastmod>2026-05-05</lastmod>
+  <changefreq>daily</changefreq>
+  <priority>1.0</priority>
+</url>
+<url>
+  <loc>http://loveylove.cn/articles.php</loc>
+  <lastmod>2026-05-05</lastmod>
+  <changefreq>daily</changefreq>
+  <priority>0.8</priority>
+</url>
+<url>
+  <loc>http://loveylove.cn/messages.php</loc>
+  <lastmod>2026-05-05</lastmod>
+  <changefreq>weekly</changefreq>
+  <priority>0.8</priority>
+</url>
+<url>
+  <loc>http://loveylove.cn/timeline.php</loc>
+  <lastmod>2026-05-05</lastmod>
+  <changefreq>weekly</changefreq>
+  <priority>0.8</priority>
+</url>
+<url>
+  <loc>http://loveylove.cn/albums.php</loc>
+  <lastmod>2026-05-05</lastmod>
+  <changefreq>weekly</changefreq>
+  <priority>0.8</priority>
+</url>
+<url>
+  <loc>http://loveylove.cn/lovelist.php</loc>
+  <lastmod>2026-05-05</lastmod>
+  <changefreq>weekly</changefreq>
+  <priority>0.8</priority>
+</url>
+<url>
+  <loc>http://loveylove.cn/about.php</loc>
+  <lastmod>2026-05-05</lastmod>
+  <changefreq>monthly</changefreq>
+  <priority>0.8</priority>
+</url>
+<url>
+  <loc>http://loveylove.cn/album-detail.php</loc>
+  <lastmod>2026-05-05</lastmod>
+  <changefreq>weekly</changefreq>
+  <priority>0.8</priority>
+</url>
+</urlset>

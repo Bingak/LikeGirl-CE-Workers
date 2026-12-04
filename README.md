@@ -1,0 +1,65 @@
+# Bing & Yoren — LOVE NEST の小窝
+
+正式发布版：一个由 Cloudflare Workers 托管的静态恋爱小窝。页面模板、静态资源与 API 数据快照全部随仓库提供，`npm run build` 即可生成完整部署包；构建不依赖外部归档、素材站下载或爬取。
+
+部署架构、配置与排障见 [代码块.md](docs/代码块.md)；后台各板块的使用说明见 [后台使用说明.md](docs/后台使用说明.md)。
+
+## 仓库结构
+
+- `site/public/`：站点页面模板与静态资源，构建后作为部署根目录。
+- `site/data/`：本地预览与构建用的 API 数据快照；`site/data/content/` 是后台逐板块同步的内容 JSON。
+- `site/src/`：构建时注入页面的前端脚本（内容水合、互动统计等）。
+- `site/manifest.json`：资源 URL 与本地文件映射，供预览与构建重写使用。
+- `site/serve.py`：零依赖本地预览服务器，同时被构建脚本复用作 URL 重写器。
+- `site/map-credentials.json`：构建时注入页面的高德 Web Key 与安全码（前端可见，请勿放服务端密钥）。
+- `site/data/site-content.json`：公开内容快照，由后台写入，构建时与 API 数据合并。
+- `assets/emoji/`：OwO 表情清单与图片，构建直接使用。
+- `deploy/worker/`：Cloudflare Worker 入口与路由逻辑；`wrangler.jsonc` 在仓库根目录。
+- `deploy/admin-ui/`：后台管理界面静态资源，构建时复制到 `/admin/`。
+- `scripts/`：构建、校验与测试脚本（仅保留发布所需脚本）。
+- `docs/`：发布说明、后台使用说明、修复记录与历史缺陷清单。
+- `Old/`：仅供本机存档的历史文件，已加入忽略规则，不会上传 GitHub。
+
+## 构建与本地预览
+
+```bash
+pnpm install
+npm run build     # 生成 deploy/worker/assets 与 worker/src/*.generated.js
+npm run preview   # 本地启动 wrangler dev（需先 build）
+```
+
+构建只需要 Python 3，不读取任何外部压缩包。地图默认关闭；需要展示地图时，在构建环境中提供 `AMAP_WEB_KEY` 与 `AMAP_SECURITY_CODE`，构建会把两者写入模板，否则保持脱敏后的空值。构建产物（`deploy/worker/assets/`、`deploy/worker/src/*.generated.js`、`.build/`）不纳入 Git。
+
+## 内容发布
+
+`/admin/bing/` 和 `/admin/yoren/` 使用独立密码。保存时，Worker 写入 D1 数据库 `likegirl-content` 的 13 个板块（`site`、`location`、`status`、`moments`、`albums`、`photos`、`messages`、`events`、`milestones`、`commentSettings`、`timeline`、`articles`、`loveDays`），并通过 GitHub Git Data API 把本次所有变化的板块合并为**同一个提交**写入 `site/data/content/<section>.json`（一次保存只产生一个 commit）；公开页面直接读取 D1，后台保存即时生效，提交 main 后触发自动部署更新静态资源。遇到并发修改时，后台保留草稿，避免覆盖其他人的更新。受 Worker CPU 时间限制，后台编辑数据大小设有 512 KiB 上限；上传图片/视频请先放到受控静态资源仓库并在内容中引用 URL。
+
+在 Worker 设置以下 **运行时 Secrets**：`ADMIN_BING_PASS`、`ADMIN_YOREN_PASS`、`ADMIN_SESSION_SECRET`（至少 32 字节随机值）、`GITHUB_TOKEN`。使用限定到本仓库、仅授予 Contents 读写权限的 fine-grained token。不要复用曾公开的旧密码或将 token 放入前端、Git 或构建日志。目标仓库和分支由 Wrangler 的 `GITHUB_REPO` 与 `GITHUB_BRANCH` 指定，需与 Workers Builds 所监听的仓库和生产分支一致。
+
+留言回复通知通过 Resend 发送，需在 Worker 设置 `RESEND_API_KEY`；收件邮箱在后台右上角设置中维护，公开留言表单的新留言与回复均可触发站内/邮件通知。
+
+## Workers Builds
+
+连接 GitHub 仓库，根目录使用本仓库根目录，构建命令用 `npm run build`，部署命令用 `npx wrangler deploy`。构建环境需提供 Python 3。部署包从仓库的 `assets/emoji/` 读取 OwO 清单和图像，不依赖表情缓存或运行时从素材站下载。共享内容快照 `site/data/site-content.json` 纳入 Git，构建时会与静态 API 数据合并，并随部署更新公开页面。
+
+运行 `node --test deploy/worker/*.test.js` 测试 Worker 路由、后台会话、GitHub 写入与留言通知逻辑；运行 `py -3 scripts/*.test.py` 校验后台契约、内容 schema、构建脚本和静态内容。测试均不写真实仓库或线上数据。
+
+## 位置、地图和留言
+
+修改两人的地点与 `[经度, 纬度]` 后，下一次部署的主页距离和地图位置使用同一套坐标。天气从 Open-Meteo 读取。地点会公开，建议填写学校或城市，不填写私人住址。若使用高德 Web JS API，确保 Key 对实际访问域名授权，并按高德要求配置安全模式；前端模式的安全码可被浏览器看到。
+
+静态站点的留言由后台维护；公开留言表单提交后进入审核或通知流程，不会直接写 GitHub，避免匿名请求触发任意次数的发布。
+
+## 测试清单
+
+| 命令 | 覆盖 |
+| --- | --- |
+| `py -3 scripts/admin-ui-contract.test.py` | 后台板块与字段契约 |
+| `py -3 scripts/build_site.test.py` | 构建脚本与产物 |
+| `py -3 scripts/content_schema.test.py` | 内容数据结构 |
+| `py -3 scripts/media_upload_contract.test.py` | 批量上传与图片字段 |
+| `py -3 scripts/rich_editor_contract.test.py` | 富文本编辑器 |
+| `py -3 scripts/static_content.test.py` | 静态内容快照 |
+| `node --test deploy/worker/*.test.js` | Worker 全量单元测试 |
+
+发布前请确认上述测试全部通过，并确认 `npm run build` 成功。

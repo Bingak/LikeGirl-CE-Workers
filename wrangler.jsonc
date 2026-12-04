@@ -1,0 +1,74 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "loveylove-personalized",
+  "main": "./deploy/worker/index.js",
+  "compatibility_date": "2025-01-01",
+
+  // All rewritten site files are staged into ./assets by
+  // scripts/build_site.py. The Worker resolves query-suffixed pages,
+  // /api/* and /admin/*, so it must run first for those routes.
+  // Pure static assets (CSS/JS/fonts/images) are exempt: Cloudflare
+  // serves them directly from the edge without a Worker invocation,
+  // which keeps them off the paid Worker request quota.
+  // Negative patterns take precedence over the catch-all "/*".
+  "assets": {
+    "directory": "./deploy/worker/assets",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/*",
+      "!/assets/css/*",
+      "!/assets/js/*",
+      "!/Style/*",
+      "!/uploads/*",
+      "!/OwO/*",
+      "!/*.css",
+      "!/*.js",
+      "!/*.png",
+      "!/*.jpg",
+      "!/*.jpeg",
+      "!/*.gif",
+      "!/*.webp",
+      "!/*.svg",
+      "!/*.ico",
+      "!/*.woff2",
+      "!/*.woff",
+      "!/*.ttf",
+      "!/*.txt",
+      "!/*.xml",
+      "!/*.json"
+    ]
+  },
+
+  // GitHub token and admin credentials are Worker secrets, not build variables.
+  "vars": {
+    "GITHUB_REPO": "Bingak/LikeGirl-CE-Workers",
+    "GITHUB_BRANCH": "main"
+  },
+  "observability": {
+    "enabled": true
+  },
+  "kv_namespaces": [
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "likegirl-content",
+      "database_id": "d618af36-e5a9-4fb1-8be7-86fe4ce2813d"
+    }
+  ],
+
+  "durable_objects": {
+    "bindings": [
+      { "name": "ENGAGEMENT", "class_name": "Engagement" },
+      { "name": "MESSAGES", "class_name": "Messages" }
+    ]
+  },
+  "migrations": [
+    { "tag": "engagement-v1", "new_sqlite_classes": ["Engagement"] },
+    { "tag": "messages-v1", "new_sqlite_classes": ["Messages"] }
+  ],
+
+  "routes": [
+    { "pattern": "love.lonelybing.top/*", "zone_name": "lonelybing.top" }
+  ]
+}
