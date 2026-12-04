@@ -168,8 +168,12 @@ class AdminUiContractTest(unittest.TestCase):
     def test_site_panel_exposes_date_fields_with_simple_inputs(self):
         # 两个时间字段要能在「站点设置」里改：不再被隐藏，标签用中文。
         self.assertNotIn("|startTime|siteStartTime)", SOURCE)
-        self.assertIn("startTime:'相恋开始时间'", SOURCE)
-        self.assertIn("siteStartTime:'小世界起始日期'", SOURCE)
+        self.assertIn("startTime:'相恋开始时间（含时刻）'", SOURCE)
+        self.assertIn("siteStartTime:'建站日期（我们的小世界）'", SOURCE)
+        # 两套时间必须使用不同控件与不同存储格式，避免再次混淆。
+        self.assertIn("input.type = 'datetime-local';", SOURCE)
+        self.assertIn("value = value + ':00+08:00';", SOURCE)
+        self.assertIn("input.placeholder = 'YYYY-MM-DD';", SOURCE)
         # 开始时间用 datetime-local，保存时补回 +08:00，不要求手输秒和时区。
         self.assertIn("input.type = 'datetime-local';", SOURCE)
         self.assertIn("function normalizeDateTimeLocal(value)", SOURCE)

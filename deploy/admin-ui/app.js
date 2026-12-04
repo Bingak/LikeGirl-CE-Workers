@@ -38,12 +38,12 @@
     eventname:'活动名称', events:'活动', female:'女方', girl:'女生', id:'编号', imgurl:'图片地址',
     label:'标签', location:'位置', logo:'网站标志', loveDays:'纪念日', milestones:'纪念日（已合并）', male:'男方', messages:'留言',
     moments:'日常动态', name:'名称', notification:'通知', photos:'照片', requireModeration:'需要审核',
-    role:'角色', settings:'设置', site:'站点设置', startTime:'相恋开始时间', status:'状态', swapViewpoint:'切换视角',
+    role:'角色', settings:'设置', site:'站点设置', startTime:'相恋开始时间（含时刻）', status:'状态', swapViewpoint:'切换视角',
     text:'文字', thumbnail:'缩略图', timeline:'时间轴', title:'标题', type:'类型', writing:'文案',
     description:'描述', url:'链接地址', img_code:'图片编号', code:'相册编号', cover:'封面', album_code:'相册编号',
     photo_url:'照片地址', photo_thumb:'照片缩略图', photo_text:'照片说明', photo_date:'拍摄日期', isVideo:'是否为视频',
     photo_location:'照片地点', photo_lng:'经度', photo_lat:'纬度', image:'图片地址', thumb:'缩略图地址', about:'关于',
-    siteStartTime:'小世界起始日期',
+    siteStartTime:'建站日期（我们的小世界）',
     timestamp:'时间戳', parent_id:'父留言编号', author:'作者', bodyHtml:'正文（HTML）', Value:'值', date:'日期',
     annual:'每年重复', updated_at:'更新时间'
   };
@@ -384,7 +384,7 @@
       dateHint.id = 'content-date-hint';
       dateHint.className = 'field-hint';
       dateHint.textContent = key === 'photo_date' ? '选择照片实际拍摄日期（YYYY-MM-DD）；可留空，留空保存时自动记为今天，也可以填写将来的日期。'
-        : key === 'siteStartTime' ? '首页「我们的小世界」从这一天开始计天数，格式 YYYY-MM-DD。'
+        : key === 'siteStartTime' ? '首页下方「我们的小世界」天数卡从这一天开始计算，只填日期（YYYY-MM-DD），不含时刻；与上方「相恋开始时间」是两套独立数据。'
         : '使用日期选择器，保存格式为 YYYY-MM-DD；可留空。';
       row.appendChild(dateHint);
     } else if (path[0] === 'site' && key === 'startTime') {
@@ -398,7 +398,7 @@
       row.appendChild(input);
       var startTimeHint = document.createElement('span');
       startTimeHint.className = 'field-hint';
-      startTimeHint.textContent = '首页「相恋时长」倒计时从这一刻开始计算，选择日期和时间即可（北京时间）。';
+      startTimeHint.textContent = '首页「Together Since」相恋倒计时从这一刻开始计算：含日期与时刻（北京时间，保存为带 +08:00 的 ISO 时间）；与下方「建站日期」是两套独立数据。';
       row.appendChild(startTimeHint);
       // 清空会让首页倒计时失去起点，离开输入框时恢复成当前保存值。
       input.addEventListener('change', function () {
