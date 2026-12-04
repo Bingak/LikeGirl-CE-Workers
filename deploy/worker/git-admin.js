@@ -545,6 +545,7 @@ export async function handleGitAdmin(request, env) {
     try { await writeContent(env, body.content); }
     catch { return json({ error: "站点实时内容保存失败，请稍后重试", upstreamStatus: 503 }, 503); }
     let githubSynced = true;
+    let batchError = null;
     const sectionResults = [];
     try {
       // 一次保存只产生一个 GitHub 提交：把本次真正变化的板块用 Git Data API
@@ -556,7 +557,7 @@ export async function handleGitAdmin(request, env) {
       let committed = false;
       if (changed.length) {
         const batch = await githubCommitSections(env, changed, auth.role);
-        if (batch) {
+        if (batch && batch.commitSha) {
           committed = true;
           for (const section of ROOT_KEYS) {
             sectionResults.push(changed.some((item) => item.key === section)
@@ -564,6 +565,7 @@ export async function handleGitAdmin(request, env) {
               : { section, ok: true, unchanged: true });
           }
         } else {
+          if (batch && batch.error) batchError = batch.error;
           // 批量提交失败时回退到逐文件 Contents API，保证 GitHub 备份不丢。
           for (const section of ROOT_KEYS) {
             if (!changed.some((item) => item.key === section)) {
