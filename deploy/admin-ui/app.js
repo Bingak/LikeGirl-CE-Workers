@@ -400,6 +400,11 @@
       startTimeHint.className = 'field-hint';
       startTimeHint.textContent = '首页「相恋时长」倒计时从这一刻开始计算，选择日期和时间即可（北京时间）。';
       row.appendChild(startTimeHint);
+      // 清空会让首页倒计时失去起点，离开输入框时恢复成当前保存值。
+      input.addEventListener('change', function () {
+        if (input.value) return;
+        input.value = normalizeDateTimeLocal(getAtPath(state.content, ['site', 'startTime']));
+      });
     } else if (typeof value === 'boolean') {
       row.classList.add('field-toggle');
       input = document.createElement('input');
