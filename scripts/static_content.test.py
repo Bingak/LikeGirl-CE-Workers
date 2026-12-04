@@ -146,6 +146,20 @@ class StaticContentTests(unittest.TestCase):
         self.assertIn("_bindLiveStart()", index_js)
         self.assertIn("addEventListener('lg:site-content:start-time'", index_js)
 
+    def test_baked_pages_use_the_canonical_romance_start_time(self):
+        import re
+        raw = json.loads((ROOT / 'site' / 'data' / 'content' / 'site.json').read_text(encoding='utf-8'))
+        site = raw['site'] if isinstance(raw.get('site'), dict) else raw
+        short = site['startTime'][:16].replace('T', ' ')
+        head = (ROOT / 'site' / 'public' / 'head.php').read_text(encoding='utf-8')
+        baked = re.search(r'"startTime":"([^"]*)"', head)
+        self.assertIsNotNone(baked)
+        # 烘焙值必须与后台保存的相恋开始时间一致，否则首屏会和接口值打架。
+        self.assertEqual(baked.group(1), short.replace(' ', 'T'))
+        build = (ROOT / 'scripts' / 'build_site.py').read_text(encoding='utf-8')
+        self.assertIn('def stamp_site_dates(', build)
+        self.assertIn('stamp_site_dates(WORK)', build)
+
 
 if __name__ == '__main__':
     unittest.main()

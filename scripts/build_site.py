@@ -64,6 +64,43 @@ def write_album_id_module() -> None:
     target.write_text("// Generated from canonical site content.\nexport const ALBUM_IDS = " + json.dumps(ids, ensure_ascii=False) + ";\n", encoding="utf-8")
 
 
+def stamp_site_dates(public_dir: Path) -> None:
+    """Re-stamp the baked countdown dates from canonical site content.
+
+    Every page carries a server-rendered copy of LG_CONFIG / LGMAP_CONFIG. Those
+    copies go stale the moment the owner edits the romance start time in the
+    admin, and a stale baked value fights the runtime API value (the day counter
+    would flip between two numbers). Rewriting them here keeps the first paint
+    consistent with the live data.
+    """
+    try:
+        raw = json.loads((DATA / "content" / "site.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return
+    site = raw.get("site") if isinstance(raw, dict) and isinstance(raw.get("site"), dict) else raw
+    if not isinstance(site, dict):
+        return
+    short = str(site.get("startTime") or "").strip()[:16].replace("T", " ")
+    if len(short) != 16:
+        return
+    stamp = short.replace(" ", "T")
+    pairs = [
+        (re.compile(r'"startTime":"[^"]*"'), '"startTime":"' + stamp + '"'),
+        (re.compile(r'"loveStartDate":"[^"]*"'), '"loveStartDate":"' + short + ':00"'),
+        (re.compile(r'(id="lgnewui-day-start-date-display"[^>]*>)[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}<'),
+         r"\g<1>" + short + "<"),
+    ]
+    for page in public_dir.rglob("*"):
+        if not page.is_file() or page.suffix.lower() not in {".html", ".php"}:
+            continue
+        text = page.read_text(encoding="utf-8")
+        new = text
+        for pattern, replacement in pairs:
+            new = pattern.sub(replacement, new)
+        if new != text:
+            page.write_text(new, encoding="utf-8")
+
+
 def clear_public_snapshots(public_dir: Path) -> None:
     """Replace stale server-rendered content with a small loading skeleton.
 
@@ -334,6 +371,7 @@ def main() -> None:
         if context_menu_src.is_file():
             shutil.copy2(context_menu_src, WORK / 'admin' / 'context-menu-lite.js')
 
+    stamp_site_dates(WORK)
     bust_asset_cache(WORK)
 
     asset_index = sorted(
