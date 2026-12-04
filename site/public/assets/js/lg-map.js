@@ -1782,16 +1782,21 @@ const hydrateLoversWeather = () => {
         .then(payload => {
             const location = payload && (payload.location || (payload.data && payload.data.location));
             if (!location) return;
+            const site = (payload && payload.site) || (payload && payload.data && payload.data.site) || {};
+            const defaultName = (side) => side === 'left'
+                ? String(site.boy || 'Bing')
+                : String(site.girl || 'Yoren');
+            const defaultAvatar = (side) => side === 'left' ? '/uploads/me_bing.jpg' : '/uploads/me_yoren.jpg';
             [['boy', 'left'], ['girl', 'right']].forEach(([personKey, side]) => {
                 const person = location[personKey] || {};
                 const nameEl = document.getElementById('lover-' + side + '-name');
                 const avatarEl = document.getElementById('lover-' + side + '-avatar');
                 // 无论对方是否填写了资料都要刷新姓名/头像，
                 // 否则会一直沿用构建快照里的名字（例如两侧都显示 Bing）。
-                if (nameEl) nameEl.textContent = person.name || (side === 'left' ? '我' : 'TA');
+                if (nameEl) nameEl.textContent = person.name || defaultName(side);
                 if (avatarEl) {
-                    if (person.avatar) avatarEl.src = person.avatar;
-                    else { avatarEl.removeAttribute('src'); avatarEl.classList.add('avatar-empty'); }
+                    avatarEl.src = person.avatar || defaultAvatar(side);
+                    avatarEl.classList.remove('avatar-empty');
                 }
                 if (person.coords || person.city || person.label) {
                     applyLoverWeather(person, side);
