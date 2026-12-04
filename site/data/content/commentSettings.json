@@ -1,5 +1,5 @@
 {
   "enableComments": true,
-  "requireModeration": true,
+  "requireModeration": false,
   "notification": false
 }
