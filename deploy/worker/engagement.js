@@ -203,11 +203,13 @@ export async function handleEngagement(request, env, albumRecords = null) {
     if (!action || !['site-view','album-view','album-like'].includes(action.kind) ||
         (action.kind === 'album-like' && typeof action.liked !== 'boolean')) return json({error:'Invalid action'}, 400);
   } else if (request.method !== 'GET') return json({error:'Method not allowed'}, 405, {Allow:'GET, POST'});
-  albumRecords ??= (await liveData(env))['site-content']?.albums ?? [];
   const album = action.album ?? '';
   const albumAction = action.kind === 'album-view' || action.kind === 'album-like';
   if (typeof album !== 'string' || (albumAction && !album) || (action.kind === 'site-view' && album)) return json({error:'Invalid album'}, 400);
-  if (album && albumRecords.length) {
+  // Site counters (pv/uv) never need album metadata; loading the content payload
+  // here made every homepage statistics read wait on a D1 round trip (~1-2s).
+  if (albumAction && !albumRecords) albumRecords = (await liveData(env))['site-content']?.albums ?? [];
+  if (album && albumRecords && albumRecords.length) {
     const exists = albumRecords.some((item) => String(item.code ?? item.id ?? '') === album);
     if (!exists) return json({error:'Album not found'}, 404);
   }

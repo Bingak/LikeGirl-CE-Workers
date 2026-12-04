@@ -1767,9 +1767,11 @@ const applyLoverWeather = (lover, side) => {
         }
         if (iconEl) iconEl.className = 'qi-' + (data.icon || '999') + '-fill';
         if (labelEl) {
-            // 顶部面板只显示天气类型（多云/阴/晴等），
-            // 不再带城市、风向、温度，避免与中间的距离徽标重叠。
-            labelEl.textContent = data.desc || '天气未知';
+            // 顶部面板显示「区县 · 天气」，如「镇雄县 · 晴」；
+            // 不再带风向与温度，避免与中间的距离徽标重叠。
+            const place = String(data.city || lover.city || lover.label || '').trim();
+            const weatherText = String(data.desc || '').trim();
+            labelEl.textContent = [place, weatherText].filter(Boolean).join(' · ') || '天气未知';
         }
     });
 };
