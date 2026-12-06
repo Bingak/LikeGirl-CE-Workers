@@ -1674,6 +1674,10 @@
   }
   function setMobileNav(open) {
     var toggle = $('mobileNavToggle');
+    // 移动端栏目面板改为 fixed 吸在顶栏下方；把当前顶栏高度写进 CSS 变量，
+    // 页面滚到底部时展开也不会跑到文档顶部。
+    var topbar = document.querySelector('.topbar');
+    if (topbar) document.documentElement.style.setProperty('--lg-admin-topbar-h', Math.ceil(topbar.getBoundingClientRect().height) + 'px');
     $('editorView').classList.toggle('nav-open', !!open);
     if (toggle) {
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');

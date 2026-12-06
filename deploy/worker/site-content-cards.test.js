@@ -188,7 +188,7 @@ test('homepage message cards hydrate from live Durable Object message-list data'
   const liveMessage = { id: 'live-1', text: 'live visitor note', name: 'Visitor', timeStr: 'now' };
   const fetchUrls = [];
   const window = {
-    LG_CONFIG: { siteBase: '/', siteId: 'test' },
+    LG_CONFIG: { siteBase: '/', siteId: 'test', anonymousAvatar: '/uploads/me_bing.jpg' },
     location: { origin: 'https://example.test', pathname: '/', search: '' }, URL,
     CustomEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init); } },
     fetch: async url => {
@@ -213,6 +213,12 @@ test('homepage message cards hydrate from live Durable Object message-list data'
   const bodyNode = card.children.find(c => String(c.className || '').includes('lgnewui-home-message-content'));
   assert.ok(bodyNode, 'card renders a message content node');
   assert.equal(bodyNode.textContent, 'live visitor note');
+  // 即使访客留言没有头像，滚动卡也要渲染后台默认头像，不能缺图。
+  const headerNode = card.children.find(c => String(c.className || '').includes('lgnewui-home-message-header'));
+  assert.ok(headerNode, 'card renders a message header node');
+  const avatarNode = headerNode.children.find(c => String(c.className || '').includes('lgnewui-home-message-avatar'));
+  assert.ok(avatarNode, 'card renders an avatar even when the message has none');
+  assert.equal(avatarNode.src, 'https://example.test/uploads/me_bing.jpg');
   assert.equal(hydrated.stats.messages.total, 1);
   assert.equal(refreshed, 1);
   assert.deepEqual(Array.from(event.detail), [liveMessage]);

@@ -1123,7 +1123,9 @@
             var card = add(track, 'a', 'lgnewui-home-message-card');
             card.href = route('messages.php') + '#comment_' + encodeURIComponent(row.id);
             var header = add(card, 'div', 'lgnewui-home-message-header');
-            if (row.avatar) image(header, 'lgnewui-home-message-avatar', row.avatar, row.name);
+            // 访客留言没有头像时回退到站点后台配置的默认头像，保证滚动卡始终有头像。
+            var avatar = text(row.avatar) || text(config.anonymousAvatar) || '/uploads/me_bing.jpg';
+            image(header, 'lgnewui-home-message-avatar', avatar, row.name || '访客');
             var info = add(header, 'div', 'lgnewui-home-message-user-info');
             // 名字、徽章、时间分两行排：徽章跟名字同一行，时间单独一行。
             var nameRow = add(info, 'div', 'lgnewui-home-message-name-row');

@@ -339,6 +339,15 @@ class AdminUiContractTest(unittest.TestCase):
         # 活动清单里 imgurl 是历史多图字段，后台不再重复显示第二个「图片地址」。
         self.assertIn("if (path[0] === 'events' && path.length === 2 && key === 'imgurl') return;", SOURCE)
 
+    def test_mobile_nav_panel_sticks_below_topbar_and_settings_dialog_centers(self):
+        # 长页面滚到底部时展开栏目，面板必须吸在顶栏下方，而不是文档顶部。
+        css = (ADMIN_DIR / "style.css").read_text(encoding="utf-8")
+        self.assertIn(".workspace.nav-open .sidebar{display:block;position:fixed;top:var(--lg-admin-topbar-h,56px)", css)
+        self.assertIn(".workspace.nav-open .workspace-backdrop{display:block;position:fixed;inset:var(--lg-admin-topbar-h,56px)", css)
+        self.assertIn("dialog.settings-dialog{position:fixed;inset:0;margin:auto}", css)
+        # 顶栏实际高度在展开时写入 CSS 变量，兼容不同机型的状态栏高度。
+        self.assertIn("document.documentElement.style.setProperty('--lg-admin-topbar-h'", SOURCE)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
