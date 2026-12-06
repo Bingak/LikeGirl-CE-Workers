@@ -3356,8 +3356,7 @@
     </div>                
                 <!-- 文章卡片瀑布流 -->
                 <div class="lgnewui-article-grid PhotoHide">
-                    <div class="lgnewui-article-masonry" id="lgnewui-article-masonry">
-                                        </div>
+                    <div class="lgnewui-article-masonry" id="lgnewui-article-masonry"></div>
                 </div>
 
             </div>

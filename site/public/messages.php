@@ -3333,73 +3333,7 @@
 
             <!-- 留言卡片容器（由 JS 渲染） -->
             <div class="Message_Wrap">
-                <div class="row Message_Main" id="lgmsgCardGrid">
-                    <!-- 初始骨架屏 -->
-                                        <div class="col-lg-6 col-md-6 col-sm-12 col-sm-x-12 lgmsg-skeleton-wrap">
-                        <div class="lgmsg-skeleton" style="animation-delay:0ms">
-                            <div class="sk-header">
-                                <div class="lgmsg-skeleton-line sk-avatar"></div>
-                                <div><div class="lgmsg-skeleton-line sk-name"></div><div class="lgmsg-skeleton-line sk-time"></div></div>
-                            </div>
-                            <div class="lgmsg-skeleton-line sk-text1"></div>
-                            <div class="lgmsg-skeleton-line sk-text2"></div>
-                            <div class="lgmsg-skeleton-line sk-text3"></div>
-                            <div class="sk-footer">
-                                <div class="lgmsg-skeleton-line sk-pill"></div>
-                                <div class="lgmsg-skeleton-line sk-pill" style="width:50px"></div>
-                                <div class="lgmsg-skeleton-line sk-pill" style="width:45px"></div>
-                            </div>
-                        </div>
-                    </div>
-                                        <div class="col-lg-6 col-md-6 col-sm-12 col-sm-x-12 lgmsg-skeleton-wrap">
-                        <div class="lgmsg-skeleton" style="animation-delay:80ms">
-                            <div class="sk-header">
-                                <div class="lgmsg-skeleton-line sk-avatar"></div>
-                                <div><div class="lgmsg-skeleton-line sk-name"></div><div class="lgmsg-skeleton-line sk-time"></div></div>
-                            </div>
-                            <div class="lgmsg-skeleton-line sk-text1"></div>
-                            <div class="lgmsg-skeleton-line sk-text2"></div>
-                            <div class="lgmsg-skeleton-line sk-text3"></div>
-                            <div class="sk-footer">
-                                <div class="lgmsg-skeleton-line sk-pill"></div>
-                                <div class="lgmsg-skeleton-line sk-pill" style="width:50px"></div>
-                                <div class="lgmsg-skeleton-line sk-pill" style="width:45px"></div>
-                            </div>
-                        </div>
-                    </div>
-                                        <div class="col-lg-6 col-md-6 col-sm-12 col-sm-x-12 lgmsg-skeleton-wrap">
-                        <div class="lgmsg-skeleton" style="animation-delay:160ms">
-                            <div class="sk-header">
-                                <div class="lgmsg-skeleton-line sk-avatar"></div>
-                                <div><div class="lgmsg-skeleton-line sk-name"></div><div class="lgmsg-skeleton-line sk-time"></div></div>
-                            </div>
-                            <div class="lgmsg-skeleton-line sk-text1"></div>
-                            <div class="lgmsg-skeleton-line sk-text2"></div>
-                            <div class="lgmsg-skeleton-line sk-text3"></div>
-                            <div class="sk-footer">
-                                <div class="lgmsg-skeleton-line sk-pill"></div>
-                                <div class="lgmsg-skeleton-line sk-pill" style="width:50px"></div>
-                                <div class="lgmsg-skeleton-line sk-pill" style="width:45px"></div>
-                            </div>
-                        </div>
-                    </div>
-                                        <div class="col-lg-6 col-md-6 col-sm-12 col-sm-x-12 lgmsg-skeleton-wrap">
-                        <div class="lgmsg-skeleton" style="animation-delay:240ms">
-                            <div class="sk-header">
-                                <div class="lgmsg-skeleton-line sk-avatar"></div>
-                                <div><div class="lgmsg-skeleton-line sk-name"></div><div class="lgmsg-skeleton-line sk-time"></div></div>
-                            </div>
-                            <div class="lgmsg-skeleton-line sk-text1"></div>
-                            <div class="lgmsg-skeleton-line sk-text2"></div>
-                            <div class="lgmsg-skeleton-line sk-text3"></div>
-                            <div class="sk-footer">
-                                <div class="lgmsg-skeleton-line sk-pill"></div>
-                                <div class="lgmsg-skeleton-line sk-pill" style="width:50px"></div>
-                                <div class="lgmsg-skeleton-line sk-pill" style="width:45px"></div>
-                            </div>
-                        </div>
-                    </div>
-                                    </div>
+                <div class="row Message_Main" id="lgmsgCardGrid"></div>
             </div>
 
             <!-- 加载更多 / 无更多 -->

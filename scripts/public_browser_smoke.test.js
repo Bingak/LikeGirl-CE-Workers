@@ -184,7 +184,10 @@ test('public smoke: A3 no-results + refresh, B1 quote reset, B4/C1/C2 page hydra
   }))()`);
   assert.ok(!articleSurface.overlay && articleSurface.scripts.length === 0 && articleSurface.styles.length === 0, `G1 article overlay is removed: ${JSON.stringify(articleSurface)}`);
   assert.ok(articleSurface.cards.every(href => /(^|\/)page\.php\?id=/.test(href)), `G1 article cards link to the full page: ${JSON.stringify(articleSurface.cards)}`);
-  await cdp('Page.navigate', { url: `${baseUrl}/album-detail.php__code=1777794111252.html` }); await delay(3000);
+  // Stale per-album snapshot pages (album-detail.php__code=<old>.html) are removed
+  // at build time because they bake old album data; users hit the generic page
+  // with ?code=, which the runtime hydrates from the API. Assert against that route.
+  await cdp('Page.navigate', { url: `${baseUrl}/album-detail.php?code=1777794111252` }); await delay(3000);
   const albumComments = await evaluate(`(()=>({section:!!document.querySelector('.lg-album-comments'),composer:!!document.querySelector('.lg-album-comments__input'),scripts:[...document.querySelectorAll('script[src*=lg-album-comments]')].length}))()`);
   assert.ok(!albumComments.section && !albumComments.composer && albumComments.scripts === 0, `album detail has no comment UI: ${JSON.stringify(albumComments)}`);
   assert.ok(events.length === 0, `no uncaught browser errors: ${events.join(' | ')} missing=${missingResources.join(',')}`);

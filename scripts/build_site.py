@@ -101,41 +101,129 @@ def stamp_site_dates(public_dir: Path) -> None:
             page.write_text(new, encoding="utf-8")
 
 
-def strip_public_skeletons(public_dir: Path) -> None:
-    """Drop loading skeletons from the list pages.
+def clear_public_snapshots(public_dir: Path) -> None:
+    """Empty every container that the runtime hydrator rebuilds from the API.
 
-    Earlier builds replaced the server-rendered cards of albums.php / lovelist.php
-    / articles.php with a shimmer block. That threw away the first screen of real
-    content: the runtime hydrator rebuilds the grid on load, so the skeleton only
-    made the page look empty until the API answered (and left pages blank when it
-    failed). The templates now ship their own cards, so any skeleton that survives
-    in a template is removed here instead of being injected.
+    The PHP templates were copied from the original site and still ship stale
+    server-rendered cards (old albums with 2026-03-12 dates, 84 old checklist
+    items, event cards, etc.). Those snapshots flash on screen before
+    site-content.js replaces them, so users briefly see the old site's data.
+    The API is the single source of truth: strip the baked-in content at build
+    time so the page starts empty and only shows current data.
     """
+    # (attribute, exact value) of each container whose children are replaced at
+    # runtime. Value matching is on the whole attribute; use a regex flag below
+    # for class attributes that hold several classes.
     targets = {
         "albums.php": [("class", "lg-masonry-grid")],
         "lovelist.php": [("id", "list_data")],
         "articles.php": [("id", "lgnewui-article-masonry")],
+        "index.php": [
+            ("class", "lgnewui-events-grid"),
+            ("class", "lgnewui-grid lgnewui-loveday-grid"),
+            ("class", "lgnewui-mosaic-grid lgnewui-mosaic-count-0"),
+            ("class", "lgnewui-home-message-track"),
+        ],
+        "messages.php": [("id", "lgmsgCardGrid")],
     }
-    skeleton = re.compile(
-        r"<div\b(?=[^>]*\bclass=[\x27\x22][^\x27\x22]*\blg-site-content-skeleton\b)[^>]*>"
-        r"\s*</div>",
-        re.I,
-    )
-    for filename in targets:
+    token = re.compile(r"</?div\b[^>]*>", re.I)
+    for filename, containers in targets.items():
         page = public_dir / filename
         if not page.is_file():
             continue
         html = page.read_text(encoding="utf-8")
-        new = skeleton.sub("", html)
-        # 骨架独占容器时容器本身留着也没问题（hydrator 会整体替换），
-        # 但残留的 shimmer keyframes 没有用处，一并清掉。
-        if "lg-site-content-skeleton" not in new:
-            new = new.replace(
-                '<style>@keyframes lg-content-shimmer{to{background-position:-200% 0}}</style>',
-                "",
-            )
-        if new != html:
-            page.write_text(new, encoding="utf-8")
+        for attr, value in containers:
+            # class attributes may carry additional classes; match the value as
+            # one of the whitespace-separated class names, but require the whole
+            # class list to equal the given string when it contains a space.
+            if attr == "class" and " " not in value:
+                opener = re.compile(
+                    r"<div\b(?=[^>]*\bclass=[\x27\x22][^\x27\x22]*\b"
+                    + re.escape(value)
+                    + r"\b[^\x27\x22]*[\x27\x22])[^>]*>",
+                    re.I,
+                )
+            else:
+                opener = re.compile(
+                    r"<div\b(?=[^>]*\b" + re.escape(attr) + r"=[\x27\x22]"
+                    + re.escape(value) + r"[\x27\x22])[^>]*>",
+                    re.I,
+                )
+            match = opener.search(html)
+            if not match:
+                continue
+            # Walk div tokens to find the matching closing tag.
+            depth, end = 1, None
+            for tag in token.finditer(html, match.end()):
+                if tag.group(0).startswith("</"):
+                    depth -= 1
+                    if depth == 0:
+                        end = tag.start()
+                        break
+                elif not tag.group(0).rstrip().endswith("/>"):
+                    depth += 1
+            if end is not None:
+                html = html[: match.end()] + html[end:]
+        # 残留的 shimmer keyframes / 骨架样式没有用处，一并清掉。
+        html = re.sub(
+            r"<style>\s*@keyframes lg-content-shimmer\b[^<]*</style>",
+            "",
+            html,
+            flags=re.I,
+        )
+        if html != page.read_text(encoding="utf-8"):
+            page.write_text(html, encoding="utf-8")
+
+    # Per-album snapshot pages (album-detail.php__code=<old>.html) bake an old
+    # album's title, photos and likes into the HTML. When the current album's
+    # code differs the snapshot becomes stale, so drop those files; the worker
+    # falls back to album-detail.php (which the runtime renders from the API).
+    live_codes = set()
+    albums_file = DATA / "content" / "albums.json"
+    if albums_file.is_file():
+        try:
+            albums_data = json.loads(albums_file.read_text(encoding="utf-8"))
+            rows = albums_data.get("list", albums_data) if isinstance(albums_data, dict) else albums_data
+            live_codes = {str(row.get("code") or row.get("id") or "") for row in rows if isinstance(row, dict)}
+        except (ValueError, AttributeError):
+            live_codes = set()
+    for snapshot in public_dir.glob("album-detail.php__code=*.html"):
+        match = re.search(r"__code=([^.]+)\.html$", snapshot.name)
+        if match and match.group(1) not in live_codes:
+            snapshot.unlink()
+
+    # Homepage stat numbers are baked from the old site too (3/4 checklist,
+    # 75% progress, 24 runtime days). Zero them so first paint shows no stale
+    # numbers; homepageChecklist()/siteRuntime() fill the real values on load.
+    index = public_dir / "index.php"
+    if index.is_file():
+        html = index.read_text(encoding="utf-8")
+        html = re.sub(
+            r"(<span\s+class=\"lgnewui-lovelist-completed\">)\d+(</span>)",
+            r"\g<1>0\g<2>",
+            html,
+        )
+        html = re.sub(
+            r"(<span\s+class=\"lgnewui-lovelist-total\">)\d+(</span>)",
+            r"\g<1>0\g<2>",
+            html,
+        )
+        html = re.sub(
+            r"(<div class=\"lgnewui-font-num lgnewui-num-huge\">\s*<span>)\d+(</span>)",
+            r"\g<1>0\g<2>",
+            html,
+        )
+        html = re.sub(
+            r"(<div class=\"lgnewui-font-num lgnewui-runtime-num\">)\d+(</div>)",
+            r"\g<1>0\g<2>",
+            html,
+        )
+        html = re.sub(
+            r"(class=\"lgnewui-progress__bar[^\"]*\"\s+style=\"width:\s*)\d+(\s*%\")",
+            r"\g<1>0\g<2>",
+            html,
+        )
+        index.write_text(html, encoding="utf-8")
 
 
 def ensure_site_content_script(page: Path) -> None:
@@ -314,7 +402,7 @@ def main() -> None:
     if WORK.exists():
         shutil.rmtree(WORK)
     shutil.copytree(SOURCE_PUBLIC, WORK)
-    strip_public_skeletons(WORK)
+    clear_public_snapshots(WORK)
 
     print("2/4 Loading site/serve.py URL rewriter ...")
     sys.path.insert(0, str(SITE))

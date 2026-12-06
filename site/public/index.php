@@ -3549,14 +3549,14 @@
                                 <div class="lgnewui-lovelist-stats">
                                     <div class="lgnewui-lovelist-fraction lgnewui-font-num">
                                         <span
-                                            class="lgnewui-lovelist-completed">3</span>
+                                            class="lgnewui-lovelist-completed">0</span>
                                         <span class="lgnewui-lovelist-divider">/</span>
                                         <span
-                                            class="lgnewui-lovelist-total">4</span>
+                                            class="lgnewui-lovelist-total">0</span>
                                     </div>
 
                                     <div class="lgnewui-font-num lgnewui-num-huge">
-                                        <span>75</span><span
+                                        <span>0</span><span
                                             class="lgnewui-num-suffix">%</span>
                                     </div>
                                 </div>
@@ -3725,7 +3725,7 @@
 
                             <div class="lgnewui-mt-auto">
                                 <div class="lgnewui-runtime-values">
-                                    <div class="lgnewui-font-num lgnewui-runtime-num">24</div>
+                                    <div class="lgnewui-font-num lgnewui-runtime-num">0</div>
 
                                     <div class="lgnewui-runtime-meta">
                                         <div class="lgnewui-runtime-days">DAYS</div>
@@ -3758,27 +3758,7 @@
                         </a>
                     </div>
                 </div>
-                <div class="lgnewui-events-grid">
-                    
-                                                    <!-- 有图片样式 -->
-                            <div data-aos="fade-up" data-aos-delay="0">                            <a href="lovelist.php#event-1" class="lgnewui-event-card lgnewui-event-card--locked lgnewui-event-card--link"><div class="lgnewui-event-content"><div class="lgnewui-event-icon"><i class="ph-fill ph-lock-key"></i></div><div class="lgnewui-event-content-mt"><h3 class="lgnewui-event-title lgnewui-text-xl lgnewui-font-bold lgnewui-mb-1">一起去电影院看一场电影🎬</h3></div></div><div class="lgnewui-event-footer-light"><span class="lgnewui-chip lgnewui-chip--light"><i class="ph-fill ph-calendar-blank"></i>待解锁</span></div></a>
-                            </div>
-                        
-                    
-                                                    <!-- 未完成/锁定样式 -->
-                            <div data-aos="fade-up" data-aos-delay="50">                            <a href="lovelist.php#event-2" class="lgnewui-event-card lgnewui-event-card--locked lgnewui-event-card--link"><div class="lgnewui-event-content"><div class="lgnewui-event-icon"><i class="ph-fill ph-lock-key"></i></div><div class="lgnewui-event-content-mt"><h3 class="lgnewui-event-title lgnewui-text-xl lgnewui-font-bold lgnewui-mb-1">一起穿情侣装逛街🧡</h3></div></div><div class="lgnewui-event-footer-light"><span class="lgnewui-chip lgnewui-chip--light"><i class="ph-fill ph-calendar-blank"></i>待解锁</span></div></a>
-                            </div>                        
-                    
-                                                    <!-- 有图片样式 -->
-                            <div data-aos="fade-up" data-aos-delay="100">                            <a href="lovelist.php#event-3" class="lgnewui-event-card lgnewui-event-card--locked lgnewui-event-card--link"><div class="lgnewui-event-content"><div class="lgnewui-event-icon"><i class="ph-fill ph-lock-key"></i></div><div class="lgnewui-event-content-mt"><h3 class="lgnewui-event-title lgnewui-text-xl lgnewui-font-bold lgnewui-mb-1">一起去一趟迪士尼游乐园🍉</h3></div></div><div class="lgnewui-event-footer-light"><span class="lgnewui-chip lgnewui-chip--light"><i class="ph-fill ph-calendar-blank"></i>待解锁</span></div></a>
-                            </div>
-                        
-                    
-                                                    <!-- 有图片样式 -->
-                            <div data-aos="fade-up" data-aos-delay="150">                            <a href="lovelist.php#event-4" class="lgnewui-event-card lgnewui-event-card--locked lgnewui-event-card--link"><div class="lgnewui-event-content"><div class="lgnewui-event-icon"><i class="ph-fill ph-lock-key"></i></div><div class="lgnewui-event-content-mt"><h3 class="lgnewui-event-title lgnewui-text-xl lgnewui-font-bold lgnewui-mb-1">一起去游泳🍇</h3></div></div><div class="lgnewui-event-footer-light"><span class="lgnewui-chip lgnewui-chip--light"><i class="ph-fill ph-calendar-blank"></i>待解锁</span></div></a>
-                            </div>
-                        
-                                    </div>
+                <div class="lgnewui-events-grid"></div>
             </section>
             
             <!-- Love Day List -->
@@ -3815,90 +3795,7 @@
                         </div>
                     </div>
 
-                    <div class="lgnewui-grid lgnewui-loveday-grid"><div data-aos="fade-up" data-aos-delay="0"><div class="lgnewui-widget lgnewui-widget--loveday-vibrant lgnewui-widget--loveday-past"><div class="lgnewui-loveday-sup-label">已经</div><div class="lgnewui-flex-between-center lgnewui-loveday-content"><div class="lgnewui-flex-center-gap" tabindex="0"><div class=" lgnewui-icon-box-glass-white"><i class="ph-fill ph-heart"></i></div><div class="lgnewui-loveday-copy"><div class="lgnewui-loveday-title" data-lg-tip="在一起啦">在一起啦</div><div class="lgnewui-loveday-date"><span class="lgnewui-loveday-date-line">起始日：2026-11-08</span></div></div></div><div class="lgnewui-text-right"><div class="lgnewui-loveday-count">24<span class="lgnewui-loveday-unit">天</span></div><div class="lgnewui-loveday-lunar-inline">13:20 开始</div></div></div></div></div>
-                                                    <div data-aos="fade-up" data-aos-delay="0">                            <div class="lgnewui-widget lgnewui-widget--loveday-vibrant lgnewui-widget--loveday-future">
-
-                                                                <div class="lgnewui-loveday-sup-label">
-                                    还有                                </div>
-                                <!-- Decorative BG Icon -->
-                                                                <svg class="lgnewui-loveday-bg-icon" viewBox="0 0 1024 1024" version="1.1"
-                                    xmlns="http://www.w3.org/2000/svg">
-                                    <path d="M792 120H232a40 40 0 0 0-40 40v56c0 88.4 71.6 160 160 160 5.2 0 10.4-.2 15.6-.6 4.4 11.8 4.4 24.8 0 36.6-5.2-.4-10.4-.6-15.6-.6-88.4 0-160 71.6-160 160v56a40 40 0 0 0 40 40h560a40 40 0 0 0 40-40v-56c0-88.4-71.6-160-160-160-5.2 0-10.4.2-15.6.6-4.4-11.8-4.4-24.8 0-36.6 5.2.4 10.4.6 15.6.6 88.4 0 160-71.6 160-160v-56a40 40 0 0 0-40-40z" fill="currentColor"></path>
-                                </svg>
-
-                                <div class="lgnewui-flex-between-center lgnewui-loveday-content">
-                                    <div class="lgnewui-flex-center-gap"
-                                        tabindex="0">
-                                        <div class=" lgnewui-icon-box-glass-white">
-                                                                                            <svg viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
-                                                    <path
-                                                        d="M810 249.5c-38.6-38.6-83.5-68.8-133.5-90-51.8-21.9-106.8-33-163.5-33s-111.7 11.1-163.5 33c-50 21.2-94.9 51.4-133.5 90-38.6 38.6-68.8 83.5-90 133.5-21.9 51.8-33 106.8-33 163.5s11.1 111.7 33 163.5c21.2 50 51.4 94.9 90 133.5s83.5 68.8 133.5 90c51.8 21.9 106.8 33 163.5 33s111.7-11.1 163.5-33c50-21.2 94.9-51.4 133.5-90S878.8 760 900 710c21.9-51.8 33-106.8 33-163.5S921.9 434.8 900 383c-21.2-50-51.5-94.9-90-133.5z m-297 657c-198.5 0-360-161.5-360-360s161.5-360 360-360 360 161.5 360 360-161.5 360-360 360zM357 96.5c-42.3-49.6-141-53.3-208.1 4s-77.3 153.9-35 203.5L357 96.5zM877.2 100.5C810 43.2 711.3 47 669 96.5L912.2 304c42.3-49.6 32.1-146.2-35-203.5z">
-                                                    </path>
-                                                    <path
-                                                        d="M667.1 558.6H543V351c0-17.9-14.5-32.4-32.4-32.4-15.2 0-27.6 12.3-27.6 27.6v272.4h182.2c17.1 0 30.9-13.8 30.9-30.9 0-16.1-13-29.1-29-29.1z">
-                                                    </path>
-                                                </svg>
-                                                                                    </div>
-                                        <div class="lgnewui-loveday-copy">
-                                            <div class="lgnewui-loveday-title" data-lg-tip="Yoren生日">
-                                                Yoren生日                                            </div>
-                                            <div class="lgnewui-loveday-date">
-                                                <span class="lgnewui-loveday-date-line">
-                                                    目标日：                                                    2027-05-25                                                </span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="lgnewui-text-right">
-                                        <div class="lgnewui-loveday-count">
-                                                                                            174<span class="lgnewui-loveday-unit">天</span>
-                                                                                    </div>
-                                                                                    <div class="lgnewui-loveday-lunar-inline">
-                                                阳历 5月25日                                            </div>
-                                                                            </div>
-                                </div>
-                            </div>
-                            </div>                                                    <div data-aos="fade-up" data-aos-delay="50">                            <div class="lgnewui-widget lgnewui-widget--loveday-vibrant lgnewui-widget--loveday-future">
-
-                                                                <div class="lgnewui-loveday-sup-label">
-                                    还有                                </div>
-                                <!-- Decorative BG Icon -->
-                                                                <svg class="lgnewui-loveday-bg-icon" viewBox="0 0 1024 1024" version="1.1"
-                                    xmlns="http://www.w3.org/2000/svg">
-                                    <path d="M792 120H232a40 40 0 0 0-40 40v56c0 88.4 71.6 160 160 160 5.2 0 10.4-.2 15.6-.6 4.4 11.8 4.4 24.8 0 36.6-5.2-.4-10.4-.6-15.6-.6-88.4 0-160 71.6-160 160v56a40 40 0 0 0 40 40h560a40 40 0 0 0 40-40v-56c0-88.4-71.6-160-160-160-5.2 0-10.4.2-15.6.6-4.4-11.8-4.4-24.8 0-36.6 5.2.4 10.4.6 15.6.6 88.4 0 160-71.6 160-160v-56a40 40 0 0 0-40-40z" fill="currentColor"></path>
-                                </svg>
-
-                                <div class="lgnewui-flex-between-center lgnewui-loveday-content">
-                                    <div class="lgnewui-flex-center-gap"
-                                        tabindex="0">
-                                        <div class=" lgnewui-icon-box-glass-white">
-                                                                                            <svg viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
-                                                    <path
-                                                        d="M810 249.5c-38.6-38.6-83.5-68.8-133.5-90-51.8-21.9-106.8-33-163.5-33s-111.7 11.1-163.5 33c-50 21.2-94.9 51.4-133.5 90-38.6 38.6-68.8 83.5-90 133.5-21.9 51.8-33 106.8-33 163.5s11.1 111.7 33 163.5c21.2 50 51.4 94.9 90 133.5s83.5 68.8 133.5 90c51.8 21.9 106.8 33 163.5 33s111.7-11.1 163.5-33c50-21.2 94.9-51.4 133.5-90S878.8 760 900 710c21.9-51.8 33-106.8 33-163.5S921.9 434.8 900 383c-21.2-50-51.5-94.9-90-133.5z m-297 657c-198.5 0-360-161.5-360-360s161.5-360 360-360 360 161.5 360 360-161.5 360-360 360zM357 96.5c-42.3-49.6-141-53.3-208.1 4s-77.3 153.9-35 203.5L357 96.5zM877.2 100.5C810 43.2 711.3 47 669 96.5L912.2 304c42.3-49.6 32.1-146.2-35-203.5z">
-                                                    </path>
-                                                    <path
-                                                        d="M667.1 558.6H543V351c0-17.9-14.5-32.4-32.4-32.4-15.2 0-27.6 12.3-27.6 27.6v272.4h182.2c17.1 0 30.9-13.8 30.9-30.9 0-16.1-13-29.1-29-29.1z">
-                                                    </path>
-                                                </svg>
-                                                                                    </div>
-                                        <div class="lgnewui-loveday-copy">
-                                            <div class="lgnewui-loveday-title" data-lg-tip="Bing生日">
-                                                Bing生日                                            </div>
-                                            <div class="lgnewui-loveday-date">
-                                                <span class="lgnewui-loveday-date-line">
-                                                    目标日：                                                    2027-06-17                                                </span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="lgnewui-text-right">
-                                        <div class="lgnewui-loveday-count">
-                                                                                            197<span class="lgnewui-loveday-unit">天</span>
-                                                                                    </div>
-                                                                                    <div class="lgnewui-loveday-lunar-inline">
-                                                阳历 6月17日                                            </div>
-                                                                            </div>
-                                </div>
-                            </div>
-                            </div>                                            </div>
+                    <div class="lgnewui-grid lgnewui-loveday-grid"></div>
 
 
                 </section>
@@ -3921,8 +3818,7 @@
                         </a>
                     </div>
                 </div>
-                                <div class="lgnewui-mosaic-grid lgnewui-mosaic-count-0">
-                                </div>
+                                <div class="lgnewui-mosaic-grid lgnewui-mosaic-count-0"></div>
             </section>
             
             <!-- 5. Messages (祝福留言) -->
@@ -3945,8 +3841,7 @@
                 </div>
 
                 <div class="lgnewui-home-message-container" id="messageCarousel">
-                    <div class="lgnewui-home-message-track">
-                    </div>
+                    <div class="lgnewui-home-message-track"></div>
                 </div>
             </section>
             
