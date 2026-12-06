@@ -121,16 +121,15 @@
     newAlbum.addEventListener('click', function () {
       if (!window.LGModal || typeof api.createAlbum !== 'function') return;
       window.LGModal.prompt({
-        title: '新建相册', description: '填写相册名称、拍摄日期，可选填位置关键词（用高德搜索确认坐标）。',
+        title: '新建相册', description: '填写相册名称、拍摄日期，可选填位置关键词（用高德搜索确认坐标）。作者会自动取当前登录账号。',
         fields: [{ name: 'title', label: '相册名称', placeholder: '例如：春日旅行' },
                  { name: 'date', label: '拍摄日期', type: 'date', placeholder: 'YYYY-MM-DD（可留空）' },
-                 { name: 'location', label: '位置关键词（可选）', placeholder: '例如：大理市洱海公园' },
-                 { name: 'author', label: '作者（可选）', placeholder: '留空则用站点属主，例如 Bing' }],
+                 { name: 'location', label: '位置关键词（可选）', placeholder: '例如：大理市洱海公园' }],
         confirmText: '创建相册',
         validate: function (values) { return String(values.title || '').trim() ? '' : '请先填写相册名称。'; }
       }).then(function (values) {
         if (!values) return;
-        var album = api.createAlbum({ title: String(values.title).trim(), date: String(values.date || '').trim(), author: String(values.author || '').trim() });
+        var album = api.createAlbum({ title: String(values.title).trim(), date: String(values.date || '').trim() });
         if (!album) { setStatus(null, '创建失败，请重试。'); rerender(); return; }
         var keyword = String(values.location || '').trim();
         var located = keyword.length >= 2 ? searchPlaceAndSet(keyword, album, null) : Promise.resolve(false);
@@ -640,12 +639,11 @@
       }
       window.LGModal.prompt({
         title: '编辑相册',
-        description: '修改相册名称、拍摄日期或位置（位置填关键词后用高德搜索确认坐标）。',
+        description: '修改相册名称、拍摄日期或位置（位置填关键词后用高德搜索确认坐标）。作者由创建时的登录账号决定，不在此修改。',
         fields: [
           { name: 'title', label: '相册名称', value: albumTitle(album) },
           { name: 'date', label: '拍摄日期', type: 'date', value: String(album.date || ''), placeholder: 'YYYY-MM-DD（可留空）' },
-          { name: 'location', label: '位置关键词（可选）', value: String(album.location || album.city || ''), placeholder: '例如：大理市洱海公园' },
-          { name: 'author', label: '作者（可选）', value: albumAuthor(album), placeholder: '留空则用站点属主' }
+          { name: 'location', label: '位置关键词（可选）', value: String(album.location || album.city || ''), placeholder: '例如：大理市洱海公园' }
         ],
         confirmText: '保存修改',
         validate: function (values) { return String(values.title || '').trim() ? '' : '请先填写相册名称。'; }
@@ -653,7 +651,6 @@
         if (!values) return;
         album.title = String(values.title || '').trim();
         album.date = String(values.date || '').trim();
-        album.author = String(values.author || '').trim();
         var keyword = String(values.location || '').trim();
         var current = String(album.location || album.city || '');
         var located = keyword.length >= 2 && keyword !== current ? searchPlaceAndSet(keyword, album, status) : Promise.resolve(false);

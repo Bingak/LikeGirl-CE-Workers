@@ -90,9 +90,41 @@
     }
     function done(row) { return row.done === true || row.done === 1 || row.done === '1'; }
     function authorName(row) { return text(row.author && row.author.name || row.author || row.publisher && row.publisher.name); }
+    // 后台保存的作者名大小写不统一（相册里存的是 "yoren"，配置里是 "Yoren"），
+    // 作者身份比较一律忽略大小写，否则 Yoren 的相册会被误判成男性徽章。
+    function sameAuthor(raw, configured) {
+        var a = text(raw).trim().toLowerCase();
+        var b = text(configured).trim().toLowerCase();
+        return !!a && !!b && a === b;
+    }
+    function authorGender(row) {
+        var who = text(authorName(row)).trim().toLowerCase();
+        if (sameAuthor(who, config.femaleName)) return 'female';
+        if (sameAuthor(who, config.maleName)) return 'male';
+        // 兜底：直接写了角色名（后台 author 字段就是 bing/yoren）。
+        if (who === 'yoren' || who === 'girl' || who === 'female') return 'female';
+        if (who === 'bing' || who === 'boy' || who === 'male') return 'male';
+        return 'male';
+    }
+    // 展示名统一回写成后台配置的写法（yoren → Yoren）。
+    function authorLabel(row) {
+        var who = text(authorName(row)).trim();
+        if (!who) return '';
+        if (sameAuthor(who, config.femaleName)) return text(config.femaleName);
+        if (sameAuthor(who, config.maleName)) return text(config.maleName);
+        if (who.toLowerCase() === 'yoren') return text(config.femaleName) || who;
+        if (who.toLowerCase() === 'bing') return text(config.maleName) || who;
+        return who;
+    }
     function authorAvatar(row) {
-        var author = authorName(row);
-        return row.author && row.author.avatar || row.publisher && row.publisher.avatar || (author === config.maleName ? config.maleAvatar : author === config.femaleName ? config.femaleAvatar : '');
+        var author = text(authorName(row)).trim();
+        var explicit = row.author && row.author.avatar || row.publisher && row.publisher.avatar;
+        if (explicit) return explicit;
+        // 认不出的作者保持原来的空头像，不擅自套用某一方的头像。
+        if (!author) return '';
+        if (sameAuthor(author, config.femaleName) || author.toLowerCase() === 'yoren') return config.femaleAvatar;
+        if (sameAuthor(author, config.maleName) || author.toLowerCase() === 'bing') return config.maleAvatar;
+        return '';
     }
     function cover(row) { return row.thumb || row.cover || row.image; }
 
@@ -388,7 +420,7 @@
             if (!Number.isFinite(photos) || photos < 0) photos = 0;
             // 顶部胶囊是「发布者」语义；相册没有作者字段，这里用「回忆相册」+ 照片数，
             // 避免相册标题在胶囊和大标题里重复出现两次。
-            put(field('name'), item ? (authorName(item) || '回忆相册') : '回忆相册');
+            put(field('name'), item ? (authorLabel(item) || '回忆相册') : '回忆相册');
             put(field('time'), item ? (photos ? photos + ' 张照片' : '相册') : '');
             put(field('title'), item ? (text(item.title || item.name) || '未命名相册') : '暂无相册');
             put(field('date'), item ? item.date : '');
@@ -425,8 +457,8 @@
             put(add(badge, 'span'), [row.location || row.city, badgePhotos + ' 张'].filter(Boolean).join(' · '));
             var content = add(add(link, 'div', 'lgnewui-mosaic-overlay'), 'div', 'lgnewui-mosaic-overlay-content');
             var author = add(content, 'div', 'lgnewui-capsule lgnewui-capsule--avatar lgnewui-mosaic-avatar-mb');
-            image(author, 'lgnewui-capsule__img', authorAvatar(row), authorName(row));
-            add(author, 'span', 'lgnewui-capsule__text lgnewui-text-white', authorName(row));
+            image(author, 'lgnewui-capsule__img', authorAvatar(row), authorLabel(row));
+            add(author, 'span', 'lgnewui-capsule__text lgnewui-text-white', authorLabel(row));
             add(content, 'h3', 'u-font-serif lgnewui-mosaic-title', row.title || row.name);
             add(content, 'div', 'u-font-serif lgnewui-mosaic-date', row.date);
         }, '暂无相册');
@@ -532,7 +564,6 @@
         var count = Math.max(1, all('.lg-masonry-col', host).length || 2);
         var fragment = document.createDocumentFragment(), columns = [];
         for (var i = 0; i < count; i++) columns.push(add(fragment, 'div', 'lg-masonry-col'));
-        var girl = text(config.femaleName);
         list.forEach(function (row, index) {
             var code = text(row.code), title = text(row.title || row.name) || '未命名相册';
             var detailHref = route('album-detail.php', 'code', code);
@@ -550,8 +581,8 @@
             var total = Number(row.photoCount == null ? row.count : row.photoCount);
             if (!Number.isFinite(total) || total < 0) total = 0;
             total = Math.max(total, gallery.length);
-            var who = authorName(row) || text(config.maleName) || 'Bing';
-            var isGirl = !!girl && who === girl;
+            var who = authorLabel(row) || text(config.maleName) || 'Bing';
+            var isGirl = authorGender(row) === 'female';
             // Header：头像环 + 性别徽章 + 作者名/日期；多图相册右上角是跳转按钮。
             var header = add(card, 'div', 'lg-header');
             var author = add(header, 'div', 'lg-author show-gender');
@@ -627,6 +658,10 @@
         });
         if (!list.length) add(fragment, 'p', 'lg-site-content-empty', '暂无相册');
         host.replaceChildren(fragment);
+        // 卡片注入后让 Masonry 重算容器高度，否则容器高度停留在 0，页脚会盖住卡片。
+        if (window.LGPjax && window.LGPjax.MasonryManager && window.LGPjax.MasonryManager.relayout) {
+            window.LGPjax.MasonryManager.relayout('.lg-masonry-grid');
+        }
     }
     function albumDetail(list) {
         var header = q('.lgnew-new-photo-head-hero-header');
@@ -655,7 +690,7 @@
         var ref = q('.lgnew-new-photo-head-watermark', header);
         if (ref) { ref.replaceChildren(); add(ref, 'span', 'lgnew-new-photo-head-watermark-dot'); ref.append('ALBUM REF. ' + (album ? text(code) : '—')); }
         var avatar = q('.lgnew-new-photo-head-chip-avatar', header);
-        if (avatar) { setImage(avatar, authorAvatar(row), authorName(row)); put(avatar.nextElementSibling, authorName(row)); }
+        if (avatar) { setImage(avatar, authorAvatar(row), authorLabel(row)); put(avatar.nextElementSibling, authorLabel(row)); }
         var place = q('.lgnew-new-photo-head-chip-location', header);
         if (place) { place.hidden = !(row.location || row.city); put(q('.lgnew-new-photo-head-chip-text', place), row.location || row.city); mapLink(place, 'albums', row.coords); }
         var right = all('.lgnew-new-photo-head-info-right .lgnew-new-photo-head-chip-text', header);
@@ -735,9 +770,9 @@
             var footer = add(card, 'div', 'lgnewui-article-card-footer');
             var author = add(footer, 'div', 'lg-author');
             var ring = add(author, 'div', 'lg-author__ring');
-            image(ring, 'lg-author__avatar', authorAvatar(row), authorName(row));
+            image(ring, 'lg-author__avatar', authorAvatar(row), authorLabel(row));
             var authorText = add(author, 'div', 'lg-author__text');
-            add(authorText, 'span', 'lg-author__name', authorName(row) || 'Bing');
+            add(authorText, 'span', 'lg-author__name', authorLabel(row) || 'Bing');
             var meta = add(authorText, 'span', 'lg-author__meta');
             icon(meta, 'ph-map-pin'); add(meta, 'span', '', row.city || row.location || '我们的家');
             // 文章页已移除留言/评论入口，只保留点赞；图标与交互样式复用留言区那一套，
@@ -898,6 +933,15 @@
         if (!section) return;
         var host = section.closest('.lgnewui-widget');
         if (!host) return;
+        // 清单卡片整卡可点，进入清单页；只绑定一次，避免每次刷新重复挂监听。
+        if (!host.dataset.lovelistLink) {
+            host.dataset.lovelistLink = '1';
+            host.classList.add('lgnewui-widget--link');
+            host.setAttribute('role', 'link');
+            host.setAttribute('tabindex', '0');
+            host.setAttribute('aria-label', '清单，查看全部计划');
+            bindCardJump(host, route('lovelist.php'));
+        }
         var completed = list.filter(done).length;
         var total = list.length;
         var percent = total ? Math.round(completed * 100 / total) : 0;

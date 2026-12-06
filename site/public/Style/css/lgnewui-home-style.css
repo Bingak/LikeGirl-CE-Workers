@@ -259,6 +259,23 @@ body {
     z-index: 10;
 }
 
+/* 可跳转的整卡（如首页「清单」） */
+.lgnewui-home .lgnewui-widget--link {
+    cursor: pointer;
+}
+
+.lgnewui-home .lgnewui-widget--link:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.85);
+    outline-offset: 3px;
+}
+
+/* 页脚动物是纯装饰，任何情况下都不应拦截卡片点击 */
+#footer-animal,
+#footer-animal::before,
+#footer-animal .animal {
+    pointer-events: none;
+}
+
 .lgnewui-home .lgnewui-widget__bg-icon {
     position: absolute;
     opacity: 0.1;

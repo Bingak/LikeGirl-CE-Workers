@@ -888,8 +888,8 @@
       location: '',
       city: '',
       coords: [null, null],
-      // 相册作者：前台卡片头像旁显示的名字，留空时前台回落到站点属主。
-      author: String(opts.author || '')
+      // 相册作者：不再手填，创建时自动取当前登录账号（谁的后台就是谁）。
+      author: String(opts.author || accountNames[state.role] || state.role || '')
     };
     state.content.albums.push(album);
     setDirty(true);

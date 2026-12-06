@@ -63,6 +63,13 @@
     width: 100%;
 }
 
+/* 列使用 float，必须清除浮动，否则容器高度塌陷会让页脚装饰层盖住卡片并吞掉点击 */
+.lg-masonry-grid::after {
+    content: '';
+    display: block;
+    clear: both;
+}
+
 .lg-masonry-col {
     float: left;
     width: 100%;

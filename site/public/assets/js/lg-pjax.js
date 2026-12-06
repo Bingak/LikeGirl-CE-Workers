@@ -102,6 +102,21 @@
         },
 
         /**
+         * 卡片由前端异步渲染后重新布局。
+         * Masonry 在空容器上初始化会把容器高度写成 0，之后注入的卡片只是溢出绘制，
+         * 页脚等后续元素会被顶到卡片上方并吞掉点击，所以渲染完必须重算一次。
+         */
+        relayout(selector) {
+            const scope = selector ? $(selector) : null;
+            this._instances.forEach(instance => {
+                try {
+                    if (scope && instance.element && scope.index(instance.element) === -1) return;
+                    instance.layout();
+                } catch (e) { /* 元素可能已被移除 */ }
+            });
+        },
+
+        /**
          * 初始化相册列表页 Masonry
          */
         initAlbumGrid() {
