@@ -196,7 +196,14 @@
     });
     dialog.addEventListener('cancel', function (event) { event.preventDefault(); finish(null); });
     dialog.addEventListener('click', function (event) {
-      if (event.target === dialog) finish(null);
+      if (event.target !== dialog) return;
+      // 点弹窗空白处才算取消。日期选择器这类控件会在 mousedown/focus 时把弹层
+      // 插进 <dialog> 并盖住输入框，此时 mouseup 命中的是弹层里的按钮，
+      // 浏览器会把 click 的 target 解析成二者共同的祖先（也就是 dialog），
+      // 不能据此关闭弹窗，否则点日期输入框会连带整个窗口一起消失。
+      if (window.LGDatePicker && typeof window.LGDatePicker.isOpen === 'function'
+          && window.LGDatePicker.isOpen()) return;
+      finish(null);
     });
     dialog.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' && event.target.tagName !== 'TEXTAREA'

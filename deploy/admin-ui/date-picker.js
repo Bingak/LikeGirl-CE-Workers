@@ -96,6 +96,11 @@
     if (!openPicker) return;
     if (openPicker.wrap && openPicker.wrap.contains(event.target)) return;
     if (openPicker.popup && openPicker.popup.contains(event.target)) return;
+    // 点输入框聚焦时会先打开弹层盖住输入框，mouseup 落到弹层按钮上，
+    // 浏览器把 click 的 target 解析成弹层与输入框的共同祖先 <dialog>。
+    // 这种情况不算点在外面，否则日历刚打开就被自己关掉。
+    if (openPicker.host && openPicker.host !== document.body
+        && openPicker.host.contains(event.target)) return;
     closeAll();
   });
   document.addEventListener('keydown', function (event) {
@@ -266,5 +271,11 @@
     return picker;
   }
 
-  window.LGDatePicker = { attach: attach, close: closeAll, toDateString: toDateString, parseDateString: parseDateString };
+  window.LGDatePicker = {
+    attach: attach,
+    close: closeAll,
+    isOpen: function () { return !!openPicker; },
+    toDateString: toDateString,
+    parseDateString: parseDateString
+  };
 })();
