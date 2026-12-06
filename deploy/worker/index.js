@@ -246,6 +246,7 @@ function apiPost(path, params, bodyText, cf = null, data = API_DATA) {
     return jsonResponse({
       Status: true,
       randomContent: content,
+      quotes: quotes.length,
       data: null,
     });
   } else if (path === "/services/message.php") {
@@ -450,8 +451,12 @@ export default {
       return Response.redirect(new URL('/admin/', url), 302);
     }
     let data = ['GET','HEAD','POST'].includes(request.method) ? await liveData(env) : API_DATA;
-    // 聊天记录是站点内置数据，不再写入数据库；liveData 不产出该键时回落到构建快照。
-    if (data && typeof data === 'object' && !data['chat-data']) data['chat-data'] = API_DATA['chat-data'];
+    // 聊天记录与一言都是站点内置数据，不再写入数据库；liveData 不产出这些键时回落到构建快照。
+    // 一言不回填的话，随机一言接口会永远落到兜底那一句，看起来像"只有一条"。
+    if (data && typeof data === 'object') {
+      if (!data['chat-data']) data['chat-data'] = API_DATA['chat-data'];
+      if (!data['random_quote']) data['random_quote'] = API_DATA['random_quote'];
+    }
     if (env.MESSAGES && ['GET', 'HEAD'].includes(request.method) && (path === '/api/site-content' || path === '/assets/map-api.php')) {
       try {
         const stub = env.MESSAGES.get(env.MESSAGES.idFromName('public-messages'));
