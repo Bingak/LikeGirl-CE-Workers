@@ -50,6 +50,36 @@
       var icon = el.querySelector('.ph-heart'); if (icon) { icon.classList.toggle('ph-fill', !!data.liked); icon.classList.toggle('ph', !data.liked); }
     });
   }
+  // 相册列表页每张卡片都带 data-view-count/data-like-count，但详情页那套
+  // albumSlug() 只认「当前相册」，所以这里按卡片上的编号逐个取计数。
+  function listAlbumCodes() {
+    var codes = [];
+    document.querySelectorAll('[data-view-count^="album:"]').forEach(function (el) {
+      var code = (el.getAttribute('data-view-count') || '').slice(6);
+      if (code && code !== albumSlug() && codes.indexOf(code) === -1) codes.push(code);
+    });
+    return codes;
+  }
+  function renderListCounters() {
+    var codes = listAlbumCodes();
+    if (!codes.length) return;
+    codes.forEach(function (code) {
+      fetch(endpoint + '?album=' + encodeURIComponent(code), { credentials: 'same-origin' })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (data) {
+          if (!data) return;
+          document.querySelectorAll('[data-view-count="album:' + CSS.escape(code) + '"]').forEach(function (el) {
+            el.textContent = n(data.views); el.title = n(data.uniqueViewers || 0) + ' 位独立访客';
+          });
+          document.querySelectorAll('[data-like-count="album:' + CSS.escape(code) + '"]').forEach(function (el) { el.textContent = n(data.likes); });
+          document.querySelectorAll('[data-like-target="album"][data-like-id="' + CSS.escape(code) + '"]').forEach(function (el) {
+            el.classList.toggle('is-liked', !!data.liked); el.classList.toggle('lg-interaction-liked', !!data.liked);
+            el.setAttribute('aria-pressed', data.liked ? 'true' : 'false');
+            var icon = el.querySelector('.ph-heart'); if (icon) { icon.classList.toggle('ph-fill', !!data.liked); icon.classList.toggle('ph', !data.liked); }
+          });
+        }).catch(function () {});
+    });
+  }
   function renderSite(data) {
     [['busuanzi_today_pv', data.todayPv], ['busuanzi_today_uv', data.todayUv], ['busuanzi_site_pv', data.totalPv], ['busuanzi_site_uv', data.totalUv]].forEach(function (pair) {
       var el = document.getElementById(pair[0]); if (el) el.textContent = n(pair[1]);
@@ -79,18 +109,35 @@
       albumKey = '';
       // Read counters on all pages; count a site view only on the homepage.
       var isHome = location.pathname === '/' || location.pathname === '/index.php';
+      renderListCounters();
       if (isHome && !siteViewStarted) { siteViewStarted = true; post({ kind: 'site-view' }).then(renderSite).catch(logError); }
       else fetch(endpoint).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(renderSite).catch(logError);
     }
   }
   document.addEventListener('click', function (event) {
     var btn = event.target.closest && event.target.closest('[data-like-target="album"]');
-    if (!btn || !isAlbumPage()) return;
+    if (!btn) return;
+    // 列表页卡片用自身的 data-like-id；详情页回落到当前相册编号。
+    var code = albumSlug() || btn.getAttribute('data-like-id') || '';
+    if (!code) return;
     event.preventDefault(); event.stopImmediatePropagation();
     if (busy) return; busy = true;
-    post({ kind: 'album-like', album: albumSlug(), liked: btn.getAttribute('aria-pressed') !== 'true' })
-      .then(renderAlbum).catch(logError).finally(function () { busy = false; });
+    post({ kind: 'album-like', album: code, liked: btn.getAttribute('aria-pressed') !== 'true' })
+      .then(function (data) {
+        if (!data) return;
+        document.querySelectorAll('[data-view-count="album:' + CSS.escape(code) + '"]').forEach(function (el) {
+          el.textContent = n(data.views); el.title = n(data.uniqueViewers || 0) + ' 位独立访客';
+        });
+        document.querySelectorAll('[data-like-count="album:' + CSS.escape(code) + '"]').forEach(function (el) { el.textContent = n(data.likes); });
+        document.querySelectorAll('[data-like-target="album"][data-like-id="' + CSS.escape(code) + '"]').forEach(function (el) {
+          el.classList.toggle('is-liked', !!data.liked); el.classList.toggle('lg-interaction-liked', !!data.liked);
+          el.setAttribute('aria-pressed', data.liked ? 'true' : 'false');
+          var icon = el.querySelector('.ph-heart'); if (icon) { icon.classList.toggle('ph-fill', !!data.liked); icon.classList.toggle('ph', !data.liked); }
+        });
+      })
+      .catch(logError).finally(function () { busy = false; });
   }, true);
+  document.addEventListener('lg:site-content', function () { setTimeout(renderListCounters, 0); });
   function visitorHeaders() { var id = visitorId(); return id ? { 'X-LG-Visitor': id } : {}; }
   function targetStatus(targetType, targetId) {
     return fetch(endpoint + '?target_type=' + encodeURIComponent(targetType) + '&target_id=' + encodeURIComponent(targetId) + '&action=status', { credentials: 'same-origin', headers: visitorHeaders() })

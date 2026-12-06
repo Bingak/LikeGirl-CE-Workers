@@ -272,36 +272,36 @@
             }
             // 状态类（在线 / 离开 / 离线）已在上面的时间分支里按分钟数切换过，
             // 这里不再重复覆盖，否则「在线」会被 !explicitlyOffline 重新写回「离开」。
-            // 气泡底部原来的「位置」已换成后台填写的状态文字；没有状态就整块隐藏，避免和「离线」重复。
-            // 兼容旧版模板：部分页面底部仍是「位置」胶囊，就地升级为状态胶囊，
-            // 避免线上旧 HTML 缓存里状态文字永远不显示。
-            var legacyLocation = q('.lgewui-head-avatar-location', box);
-            if (!q('.lgewui-head-avatar-mood', box) && legacyLocation) {
-                legacyLocation.classList.remove('lgewui-head-avatar-location');
-                legacyLocation.classList.add('lgewui-head-avatar-mood');
-                var legacyIcon = q('i', legacyLocation);
-                if (legacyIcon) {
-                    legacyIcon.setAttribute('data-lucide', 'message-circle');
+            // 气泡底部展示的是「位置」（市/区），和参考站一致：地图钉 + 地点文字。
+            // 旧版模板这里曾是状态胶囊（lgewui-head-avatar-mood），就地升级回位置胶囊，
+            // 避免线上旧 HTML 缓存里底部永远是「状态未设置」。
+            var legacyMood = q('.lgewui-head-avatar-mood', box);
+            if (!q('.lgewui-head-avatar-location', box) && legacyMood) {
+                legacyMood.classList.remove('lgewui-head-avatar-mood');
+                legacyMood.classList.add('lgewui-head-avatar-location');
+                var legacyMoodIcon = q('i', legacyMood);
+                if (legacyMoodIcon) {
+                    legacyMoodIcon.setAttribute('data-lucide', 'map-pin');
                     if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
                 }
-                var legacyEm = q('em', legacyLocation);
-                if (legacyEm) put(legacyEm, '状态未设置');
             }
-            var mood = q('.lgewui-head-avatar-mood', box);
-            if (mood) {
-                var moodEm = q('em', mood);
-                // 服务端模板里写的是「状态未设置」，先记下来当兜底文案。
-                var moodFallback = text(moodEm ? moodEm.textContent : '').trim() || '状态未设置';
-                var moodText = text(statusText || '').trim();
-                // 「离线 / 在线」是时间胶囊那边的语义，不能拿来当状态文字，否则两行会重复。
-                var genericStatus = /^(离线|在线|offline|online)$/i.test(moodText);
-                if (!moodText || genericStatus) moodText = moodFallback;
-                put(moodEm, moodText);
-                // 状态胶囊始终显示：没有后台状态时也要露出「状态未设置」占位，
-                // 这样离线状态下头像里不会凭空少一块内容。
-                mood.hidden = false;
-                mood.removeAttribute('hidden');
-                mood.style.display = '';
+            var placeBox = q('.lgewui-head-avatar-location', box);
+            if (placeBox) {
+                var placeEm = q('em', placeBox);
+                // 位置来自 location.boy/girl 的 city（城市）或 label（区县），
+                // 两者都空时保留模板占位并隐藏胶囊，避免露出一颗空药丸。
+                var placeCity = text(place.city || '').trim();
+                var placeLabel = text(place.label || '').trim();
+                var placeText = placeCity || placeLabel;
+                if (placeText) {
+                    put(placeEm, placeText);
+                    placeBox.setAttribute('data-tooltip', placeLabel ? placeCity + ' · ' + placeLabel : placeText);
+                    placeBox.hidden = false;
+                    placeBox.removeAttribute('hidden');
+                    placeBox.style.display = '';
+                } else {
+                    placeBox.hidden = true;
+                }
             }
             var emoji = q('.lgewui-head-avatar-status-emoji', box);
             if (emoji) { emoji.textContent = ''; emoji.hidden = true; }
@@ -385,14 +385,111 @@
             add(content, 'div', 'u-font-serif lgnewui-mosaic-date', row.date);
         }, '暂无相册');
     }
-    function albumGrid(list) {
+    // 相册卡上的体积角标（参考站每张照片右上角都有）不在内容数据里，只能渲染后
+    // 向图床发 HEAD 拿 Content-Length。结果按 URL 缓存，并用 IntersectionObserver
+    // 限制成「进入视口才查」，避免一次刷出 9 个并发请求。
+    var fileSizeCache = {}, fileSizeQueue = [], fileSizeBusy = 0, fileSizeWatcher = null;
+    function formatFileSize(bytes) {
+        var size = Number(bytes);
+        if (!Number.isFinite(size) || size <= 0) return '';
+        if (size >= 1048576) { var mb = size / 1048576; return (mb >= 9.95 ? Math.round(mb) : Math.round(mb * 10) / 10) + 'MB'; }
+        return Math.max(1, Math.round(size / 1024)) + 'KB';
+    }
+    function pumpFileSizes() {
+        while (fileSizeBusy < 4 && fileSizeQueue.length) {
+            (function (job) {
+                fileSizeBusy += 1;
+                window.fetch(job.url, { method: 'HEAD', credentials: 'omit' })
+                    .then(function (response) { return response.ok ? formatFileSize(response.headers.get('Content-Length')) : ''; })
+                    .catch(function () { return ''; })
+                    .then(function (label) {
+                        fileSizeBusy -= 1;
+                        fileSizeCache[job.url] = label;
+                        if (label) job.el.textContent = label;
+                        else if (job.el.parentNode) job.el.parentNode.removeChild(job.el);
+                        pumpFileSizes();
+                    });
+            })(fileSizeQueue.shift());
+        }
+    }
+    function watchFileSize(box, url) {
+        var label = q('.lg-file-size', box);
+        if (!label || !url) return;
+        if (Object.prototype.hasOwnProperty.call(fileSizeCache, url)) {
+            var hit = fileSizeCache[url];
+            if (hit) label.textContent = hit; else if (label.parentNode) label.parentNode.removeChild(label);
+            return;
+        }
+        var start = function () {
+            if (label.dataset.queued) return;
+            label.dataset.queued = '1';
+            fileSizeQueue.push({ url: url, el: label });
+            pumpFileSizes();
+        };
+        if (!window.IntersectionObserver) { start(); return; }
+        if (!fileSizeWatcher) {
+            fileSizeWatcher = new window.IntersectionObserver(function (entries) {
+                entries.forEach(function (entry) {
+                    if (!entry.isIntersecting) return;
+                    fileSizeWatcher.unobserve(entry.target);
+                    entry.target.dispatchEvent(new window.Event('lg:file-size-visible'));
+                });
+            }, { rootMargin: '160px' });
+        }
+        label.addEventListener('lg:file-size-visible', start, { once: true });
+        fileSizeWatcher.observe(label);
+    }
+    // 与参考站一致的宫格规则：1/2/3 张走各自的等比布局，4/6/9 张是等分方形，
+    // 超过 9 张只铺 9 格并叠一层「+N」遮罩。
+    function albumMediaLayout(size) {
+        if (size <= 1) return { grid: 'grid-1', square: false };
+        if (size === 2) return { grid: 'grid-2', square: false };
+        if (size === 3) return { grid: 'grid-3', square: false };
+        if (size === 4) return { grid: 'grid-4', square: true };
+        if (size === 5) return { grid: 'grid-5', square: false };
+        if (size === 6) return { grid: 'grid-6', square: true };
+        if (size === 7) return { grid: 'grid-7', square: false };
+        if (size === 8) return { grid: 'grid-8', square: false };
+        return { grid: 'grid-9', square: true };
+    }
+    function albumGallery(row, photos) {
+        var code = text(row.code);
+        var own = photos.filter(function (photo) { return text(photo.album_code || photo.album_id) === code; });
+        own = own.filter(function (photo) { return safeUrl(photo.photo_thumb || photo.photo_url || photo.thumb || photo.url); });
+        if (own.length) {
+            return own.map(function (photo) {
+                var thumb = text(photo.photo_thumb || photo.photo_url || photo.thumb || photo.url);
+                var full = text(photo.photo_url || photo.photo_thumb || photo.url || photo.thumb) || thumb;
+                return { thumb: thumb, full: full, video: !!(photo.isVideo || photo.is_video), title: text(photo.photo_text || photo.title) };
+            });
+        }
+        // 内容库里还没有该相册的照片明细时，退化成封面单图，卡片不会空掉。
+        var fallback = cover(row);
+        return safeUrl(fallback) ? [{ thumb: fallback, full: fallback, video: false, title: '' }] : [];
+    }
+    // 整卡可点：卡片内部的链接/按钮保持各自行为，其余位置点击或回车都跳详情。
+    function bindCardJump(card, href) {
+        card.addEventListener('click', function (event) {
+            if (event.target.closest('a, button')) return;
+            window.location.href = href;
+        });
+        card.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            window.location.href = href;
+        });
+    }
+    function albumGrid(list, media) {
         var host = q('#pjax-container .lg-masonry-grid');
         if (!host) return;
+        var photos = rows(media);
         var count = Math.max(1, all('.lg-masonry-col', host).length || 2);
         var fragment = document.createDocumentFragment(), columns = [];
         for (var i = 0; i < count; i++) columns.push(add(fragment, 'div', 'lg-masonry-col'));
+        var girl = text(config.femaleName);
         list.forEach(function (row, index) {
-            var code = text(row.code), title = row.title || row.name;
+            var code = text(row.code), title = text(row.title || row.name) || '未命名相册';
+            var detailHref = route('album-detail.php', 'code', code);
             var card = add(columns[index % count], 'article', 'lg-card');
             if (code) {
                 // 整个卡片都可点击进入相册详情；卡片内的链接/按钮保持各自行为。
@@ -400,38 +497,87 @@
                 card.dataset.albumCode = code;
                 card.setAttribute('role', 'link');
                 card.setAttribute('tabindex', '0');
-                card.setAttribute('aria-label', (title || '相册') + '，查看相册详情');
-                card.addEventListener('click', function (event) {
-                    if (event.target.closest('a, button')) return;
-                    window.location.href = route('album-detail.php', 'code', code);
-                });
-                card.addEventListener('keydown', function (event) {
-                    if (event.key !== 'Enter' && event.key !== ' ') return;
-                    event.preventDefault();
-                    window.location.href = route('album-detail.php', 'code', code);
-                });
+                card.setAttribute('aria-label', title + '，查看相册详情');
+                bindCardJump(card, detailHref);
             }
-            var author = add(add(card, 'div', 'lg-header'), 'div', 'lg-author');
-            image(author, 'lg-avatar', authorAvatar(row), authorName(row)); add(author, 'span', '', authorName(row));
-            add(author, 'span', 'lg-date', row.date);
+            var gallery = albumGallery(row, photos);
+            var total = Number(row.photoCount == null ? row.count : row.photoCount);
+            if (!Number.isFinite(total) || total < 0) total = 0;
+            total = Math.max(total, gallery.length);
+            var who = authorName(row) || text(config.maleName) || 'Bing';
+            var isGirl = !!girl && who === girl;
+            // Header：头像环 + 性别徽章 + 作者名/日期；多图相册右上角是跳转按钮。
+            var header = add(card, 'div', 'lg-header');
+            var author = add(header, 'div', 'lg-author show-gender');
+            var ring = add(author, 'div', 'lg-author__ring');
+            image(ring, 'lg-author__avatar', authorAvatar(row), who);
+            add(add(ring, 'div', 'lg-author__badge ' + (isGirl ? 'female' : 'male')), 'i',
+                'ph-bold ph-gender-' + (isGirl ? 'female' : 'male'));
+            var authorText = add(author, 'div', 'lg-author__text');
+            add(authorText, 'span', 'lg-author__name', who);
+            add(authorText, 'span', 'lg-author__meta', row.date);
+            if (code && total > 1) {
+                var jump = add(header, 'a', 'lg-header-action');
+                jump.href = detailHref;
+                jump.setAttribute('aria-label', '进入「' + title + '」相册');
+                add(jump, 'i', 'ph-bold ph-arrow-right');
+            }
             var content = add(card, 'div', 'lg-content');
-            var link = add(add(content, 'h3', 'lg-title'), 'a', '', title); link.href = route('album-detail.php', 'code', code);
-            if (row.description || row.desc) add(content, 'p', 'lg-desc', row.description || row.desc);
-            if (safeUrl(cover(row))) {
-                var photo = add(add(card, 'div', 'lg-media'), 'a', 'lg-photo-box'); photo.href = link.href;
-                image(photo, 'lg-photo', cover(row), title);
+            var link = add(add(content, 'h3', 'lg-title'), 'a', '', title);
+            link.href = detailHref;
+            if (gallery.length) {
+                var layout = albumMediaLayout(Math.min(gallery.length, 9));
+                var mediaBox = add(card, 'div', 'lg-media ' + layout.grid);
+                mediaBox.setAttribute('view-image', '');
+                var last = Math.min(gallery.length, 9) - 1;
+                gallery.slice(0, 9).forEach(function (photo, index) {
+                    var box = add(mediaBox, 'div', 'lg-photo-box' + (layout.square ? ' square' : ''));
+                    if (photo.video) {
+                        box.classList.add('is-video');
+                        box.dataset.videoUrl = photo.full;
+                        box.dataset.videoCover = photo.thumb;
+                    }
+                    var img = image(box, 'lg-photo', photo.thumb, photo.title || title);
+                    if (img && safeUrl(photo.full)) img.dataset.original = photo.full;
+                    add(box, 'span', 'lg-file-size');
+                    watchFileSize(box, photo.thumb);
+                    // 「+N」遮罩要叠在最后一格照片上，不能作为宫格的兄弟节点，
+                    // 否则 grid-N 会多算一格、整块被撑成满屏。
+                    if (index === last && gallery.length > 9) {
+                        var overlay = add(box, 'a', 'lg-overlay');
+                        overlay.href = detailHref;
+                        add(overlay, 'span', '', '+' + (gallery.length - 9));
+                    }
+                });
             }
             var footer = add(card, 'div', 'lg-footer');
-            var place = add(footer, 'button', 'lg-location-tag', row.location || row.city); place.type = 'button';
-            var mapPoint = coords(row.coords); mapLink(place, 'albums', mapPoint);
-            place.disabled = !mapPoint; place.hidden = !(row.location || row.city);
-            var photoTotal = Number(row.photoCount == null ? row.count : row.photoCount);
-            if (!Number.isFinite(photoTotal) || photoTotal < 0) photoTotal = 0;
-            var view = add(footer, 'span', 'lg-count', photoTotal + ' 张');
-            view.dataset.viewCount = 'album:' + code;
-            view.title = '共 ' + photoTotal + ' 张照片 · 浏览量';
-            var like = add(footer, 'button', 'lg-count'); like.type = 'button'; like.dataset.likeTarget = 'album'; like.dataset.likeId = code;
-            icon(like, 'ph-heart'); add(like, 'span', 'lg-interaction-like-num', '0').dataset.likeCount = 'album:' + code;
+            var placeText = text(row.location || row.city);
+            var place = add(footer, 'button', 'lg-location-tag');
+            place.type = 'button';
+            add(place, 'i', 'ph-fill ph-map-pin');
+            add(place, 'span', '', placeText);
+            var mapPoint = coords(row.coords);
+            mapLink(place, 'albums', mapPoint);
+            place.disabled = !mapPoint;
+            place.hidden = !placeText;
+            if (placeText) place.dataset.tooltip = placeText;
+            var actions = add(footer, 'div', 'lg-actions-left');
+            var views = add(actions, 'div', 'lg-action-item');
+            views.title = '浏览量';
+            add(views, 'i', 'ph ph-eye');
+            add(views, 'span', '', '0').dataset.viewCount = 'album:' + code;
+            var like = add(actions, 'div', 'lg-action-item');
+            like.dataset.likeTarget = 'album';
+            like.dataset.likeId = code;
+            like.title = '点赞';
+            add(like, 'i', 'ph ph-heart');
+            add(like, 'span', 'lg-interaction-like-num', '0').dataset.likeCount = 'album:' + code;
+            if (total > 1) {
+                var counter = add(actions, 'div', 'lg-photo-count');
+                counter.title = '共 ' + total + ' 张照片';
+                add(counter, 'span', 'num', (total < 10 ? '0' : '') + total);
+                add(counter, 'span', 'label', 'PICS');
+            }
         });
         if (!list.length) add(fragment, 'p', 'lg-site-content-empty', '暂无相册');
         host.replaceChildren(fragment);
@@ -845,6 +991,15 @@
         mapConfig.nextAnniversary = { title: entries[0].title, date: entries[0].date, daysLeft: entries[0].daysLeft };
     }
 
+    // 留言卡的徽章文案：后台只给 type/level，参考站还有「管理员 / N 级」两种展示。
+    function badgeMeta(row) {
+        var badge = row.badge || {};
+        var type = text(badge.type), label = text(badge.label), level = Number(badge.level);
+        if (type === 'developer') return { cls: 'lgnewui-home-message-badge--developer', icon: 'ph-fill ph-code', label: label || '开发者' };
+        if (type === 'admin') return { cls: 'lgnewui-home-message-badge--admin', icon: 'ph-fill ph-seal-check', label: label || '管理员' };
+        if (Number.isFinite(level) && level > 1) return { cls: 'lgnewui-home-message-badge--level', icon: 'ph ph-arrow-bend-down-right', label: (label || level + ' 级') };
+        return null;
+    }
     function messagePreview(messages) {
         var track = q('.lgnewui-home-message-track');
         if (!track || !Array.isArray(messages)) return;
@@ -864,9 +1019,32 @@
             var header = add(card, 'div', 'lgnewui-home-message-header');
             if (row.avatar) image(header, 'lgnewui-home-message-avatar', row.avatar, row.name);
             var info = add(header, 'div', 'lgnewui-home-message-user-info');
-            add(info, 'span', 'lgnewui-home-message-user-name', row.name);
-            add(info, 'span', 'lgnewui-home-message-post-time', row.timeStr);
-            add(card, 'div', 'lgnewui-home-message-content', row.text);
+            // 名字、徽章、时间分两行排：徽章跟名字同一行，时间单独一行。
+            var nameRow = add(info, 'div', 'lgnewui-home-message-name-row');
+            add(nameRow, 'span', 'lgnewui-home-message-user-name', row.name);
+            var badge = badgeMeta(row);
+            if (badge) {
+                var chip = add(nameRow, 'span', 'lgnewui-home-message-badge ' + badge.cls);
+                add(chip, 'i', badge.icon);
+                add(chip, 'span', '', badge.label);
+            }
+            var when = text(row.timeStr || row.time || row.date);
+            if (when) add(info, 'span', 'lgnewui-home-message-post-time', when.replace('T', ' ').slice(0, 16));
+            var content = add(card, 'div', 'lgnewui-home-message-content', row.text);
+            content.title = text(row.text);
+            add(card, 'div', 'lgnewui-home-message-divider');
+            var chips = [
+                { icon: 'ph-fill ph-map-pin', text: text(row.city || row.address), after: '' },
+                { icon: 'ph-bold ph-devices', text: text(row.os), after: 'lgnewui-chip--no-transform' },
+                { icon: 'ph-bold ph-globe', text: text(row.browser), after: 'lgnewui-chip--no-transform' }
+            ].filter(function (chip) { return chip.text; });
+            if (!chips.length) return;
+            var footer = add(card, 'div', 'lgnewui-home-message-footer');
+            chips.forEach(function (chip) {
+                var span = add(footer, 'span', ['lgnewui-chip', 'lgnewui-chip--light', chip.after].filter(Boolean).join(' '));
+                add(span, 'i', chip.icon);
+                add(span, 'span', '', chip.text);
+            });
         });
     }
 
@@ -896,7 +1074,7 @@
         var events = rows(data.events).filter(function (row) { return text(row.id) !== ''; });
         identity(data);
         statCards(data);
-        featureAlbum(data); albumPreview(albums); albumGrid(albums); albumDetail(albums);
+        featureAlbum(data); albumPreview(albums); albumGrid(albums, data.photos); albumDetail(albums);
         eventPreviews(events); loveList(events); homepageChecklist(events);
         // Love Days are the single editor-managed anniversary collection. Legacy
         // milestone rows are merged into it by the content projection, so this is
