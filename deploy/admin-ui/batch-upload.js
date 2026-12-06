@@ -288,7 +288,7 @@
           });
         }
         if (choice.action === 'delete') {
-          var warn = '该相册下还有 ' + photoCount + ' 张照片，删除后照片会变为『不归属任何相册』。确认删除？';
+          var warn = '该相册下还有 ' + photoCount + ' 张照片，删除后这些照片会一并从内容列表移除（图床文件不会删除）。确认删除？';
           return window.LGModal.confirm({ title: '删除相册', description: warn, confirmText: '删除' }).then(function (ok) {
             if (ok) finishDelete();
           });

@@ -912,9 +912,13 @@
       for (var i = 0; i < albums.length; i += 1) { if (albumCode(albums[i]) === code) { index = i; break; } }
     }
     if (index >= 0) albums.splice(index, 1);
-    getPhotos().forEach(function (photo) {
-      if (photo && String(photo.album_code || '') === code) photo.album_code = '';
-    });
+    // 删除相册时一并移除它下面的照片（图床原文件不动，只从内容列表移除）。
+    // 以前只是清空 album_code，照片变成「无相册」继续留在「全部照片」里，
+    // 看起来像相册没删干净。
+    var allPhotos = getPhotos();
+    for (var p = allPhotos.length - 1; p >= 0; p -= 1) {
+      if (allPhotos[p] && String(allPhotos[p].album_code || '') === code) allPhotos.splice(p, 1);
+    }
     setDirty(true);
     if (state.active === 'albums') renderSection('albums');
   }

@@ -685,12 +685,12 @@
       });
     }
 
-    /* 删除相册：二次确认；相册里的照片会移出该相册（不删除图床文件）。 */
+    /* 删除相册：二次确认；相册里的照片从内容列表一并移除（图床文件不删除）。 */
     function deleteAlbumWithConfirm(album) {
       if (!window.LGModal || typeof window.LGModal.confirm !== 'function' || typeof api.deleteAlbum !== 'function') return;
       var name = albumTitle(album) || '未命名相册';
       var count = photosForAlbum(album, albums().indexOf(album), albums(), photos()).length;
-      window.LGModal.confirm('删除相册「' + name + '」？\n相册内的 ' + count + ' 张照片会移出相册并保留在内容列表中，图床文件不会被删除。')
+      window.LGModal.confirm('删除相册「' + name + '」？\n相册内的 ' + count + ' 张照片会从内容列表一并移除（图床文件不会被删除）。')
         .then(function (ok) {
           if (!ok) return;
           api.deleteAlbum(album);
