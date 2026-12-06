@@ -806,7 +806,7 @@
     var title = document.createElement('h2'); title.textContent = '实时留言';
     var count = document.createElement('span'); count.className = 'count-pill'; count.id = 'liveMessagesCount';
     head.appendChild(title); head.appendChild(count);
-    var refresh = makeButton('刷新留言', 'button button-small button-outline', function () { loadModeration(); });
+    var refresh = makeButton('刷新留言', 'button button-small button-outline', function () { reloadOverviewLive().then(loadModeration); });
     head.appendChild(refresh);
     panel.appendChild(head);
     var hint = document.createElement('p'); hint.className = 'field-hint';
@@ -1746,11 +1746,39 @@
     $('moderationMessage').innerHTML = '<span class="spinner" aria-hidden="true"></span> ' + text;
     $('moderationMessage').className = 'message';
   }
+  var messageActionNotice = '';
+  var messageActionNoticeTimer = null;
+  function showMessageActionNotice(text, kind) {
+    messageActionNotice = text && kind ? text : '';
+    var notice = $('moderationMessage');
+    if (notice && messageActionNotice) showMessage(notice, messageActionNotice, kind);
+    if (messageActionNoticeTimer) clearTimeout(messageActionNoticeTimer);
+    if (!messageActionNotice) return;
+    messageActionNoticeTimer = setTimeout(function () {
+      messageActionNotice = '';
+      messageActionNoticeTimer = null;
+      var el = $('moderationMessage');
+      if (el) showMessage(el, '', '');
+    }, 8000);
+  }
+  // 操作留言后重新拉取 overview 拿最新 live 状态：实时留言面板读的是
+  // state.live 快照，只调 loadModeration() 不会更新它，界面就会停留在旧状态。
+  function reloadOverviewLive() {
+    return request('/api/admin/overview', { method: 'GET' }).then(function (data) {
+      state.live = data.live || state.live;
+    });
+  }
   function messageAction(id, action) {
     moderationLoading('正在处理…');
     request('/api/admin/messages/' + action, { method: 'POST', body: JSON.stringify({ id: id }) }).then(function () {
-      showMessage($('moderationMessage'), action === 'delete' ? '留言已删除。' : action === 'hide' ? '留言已隐藏。' : '留言已取消隐藏。', 'success'); loadModeration();
-    }).catch(function () { showMessage($('moderationMessage'), '处理失败，请重试。', 'error'); });
+      // loadModeration() 会清空提示区，所以成功提示放在刷新完成之后。
+      return reloadOverviewLive().then(loadModeration).then(function () {
+        showMessageActionNotice(action === 'delete' ? '留言已删除。' : action === 'hide' ? '留言已隐藏。' : '留言已取消隐藏。', 'success');
+      });
+    }).catch(function (error) {
+      var detail = error && error.message ? '：' + String(error.message).slice(0, 120) : '';
+      showMessageActionNotice('处理失败，请重试。' + detail, 'error');
+    });
   }
   function loadModeration() {
     if (!$('moderationEnabled')) return;
@@ -1780,9 +1808,13 @@
   function reviewMessage(id, action) {
     moderationLoading('正在处理…');
     request('/api/admin/messages/review', { method: 'POST', body: JSON.stringify({ id: id, action: action }) }).then(function () {
-      showMessage($('moderationMessage'), action === 'approve' ? '留言已公开。' : '留言已拒绝并删除。', 'success');
-      loadModeration();
-    }).catch(function () { showMessage($('moderationMessage'), '处理失败，请重试。', 'error'); });
+      reloadOverviewLive().then(loadModeration).then(function () {
+        showMessageActionNotice(action === 'approve' ? '留言已公开。' : '留言已拒绝并删除。', 'success');
+      });
+    }).catch(function (error) {
+      var detail = error && error.message ? '：' + String(error.message).slice(0, 120) : '';
+      showMessageActionNotice('处理失败，请重试。' + detail, 'error');
+    });
   }
   if ($('moderationSave')) $('moderationSave').addEventListener('click', function () {
     var button = $('moderationSave');
@@ -1791,9 +1823,11 @@
     button.innerHTML = '<span class="spinner" aria-hidden="true"></span> 正在保存…';
     moderationLoading('正在保存审核设置…');
     request('/api/admin/messages/config', { method: 'PUT', body: JSON.stringify({ enabled: $('moderationEnabled').checked }) }).then(function () {
-      showMessage($('moderationMessage'), $('moderationEnabled').checked ? '留言审核已开启。' : '留言审核已关闭，新留言将立即公开。', 'success');
-      loadModeration();
-    }).catch(function (error) { showMessage($('moderationMessage'), '保存失败。' + describeError(error), 'error'); }).then(function () { button.disabled = false; button.textContent = '保存设置'; });
+      // 和留言操作一样：提示必须放在 loadModeration() 之后，否则会被其清空。
+      loadModeration().then(function () {
+        showMessageActionNotice($('moderationEnabled').checked ? '留言审核已开启。' : '留言审核已关闭，新留言将立即公开。', 'success');
+      });
+    }).catch(function (error) { showMessageActionNotice('保存失败。' + describeError(error), 'error'); }).then(function () { button.disabled = false; button.textContent = '保存设置'; });
   });
   if ($('moderationRefresh')) $('moderationRefresh').addEventListener('click', loadModeration);
   var captchaToken = null;
