@@ -962,7 +962,12 @@
         _rebuild() {
             this._scrollable = this.originalCards.length > 1;
             this.container.classList.toggle('is-static', !this._scrollable);
-            if (this._scrollable && this._isInViewport && !document.hidden) {
+            // 留言卡是异步注入的：冷加载首页时容器还在首屏下方，IntersectionObserver
+            // 已先一步回调出 isIntersecting=false。若这里再要求 _isInViewport 才启动，
+            // 就会永远停在静态状态，只有访问留言页再 pjax 回来（恢复滚动位置、再次
+            // 触发 observer）才开始滚动。因此只按「是否有多张卡 + 标签页是否可见」
+            // 决定是否跑动画，不再受视口可见性阻挡；离屏时 transform 更新开销可忽略。
+            if (this._scrollable && !document.hidden) {
                 this._paused = false;
                 if (!this.animationFrameId) this._start();
             }
@@ -994,7 +999,9 @@
         }
 
         _updatePaused() {
-            var shouldPause = document.hidden || !this._isInViewport || !this._scrollable;
+            // 视口可见性不再暂停动画（见 _rebuild 注释）：否则冷加载时留言区在
+            // 首屏下方，observer 的 false 回调会把刚启动的动画立刻掐停。
+            var shouldPause = document.hidden || !this._scrollable;
             if (shouldPause) {
                 this._paused = true;
                 if (this.animationFrameId) { cancelAnimationFrame(this.animationFrameId); this.animationFrameId = null; }

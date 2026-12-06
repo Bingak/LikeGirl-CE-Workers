@@ -146,6 +146,23 @@ class StaticContentTests(unittest.TestCase):
         self.assertIn("_bindLiveStart()", index_js)
         self.assertIn("addEventListener('lg:site-content:start-time'", index_js)
 
+    def test_home_message_scroller_starts_on_cold_load_below_the_fold(self):
+        # 留言卡异步注入时容器还在首屏下方，IntersectionObserver 会先回调
+        # isIntersecting=false。若启动/暂停条件再看 _isInViewport，冷加载首页
+        # 就永远不滚动，只有访问留言页再 pjax 回来才恢复。启动与暂停都只能
+        # 看「多卡 + 标签页可见」，不能看视口可见性。
+        source = (ROOT / 'site' / 'public' / 'assets' / 'js' / 'page-index.js').read_text(encoding='utf-8')
+        rebuild = source[source.index('_rebuild() {'):source.index('_start() {')]
+        update = source[source.index('_updatePaused() {'):source.index('_init() {')]
+        self.assertIn('if (this._scrollable && !document.hidden)', rebuild)
+        # 排除注释后，启动/暂停条件里不能再出现视口判断。
+        strip_comments = lambda block: '\n'.join(line for line in block.splitlines() if not line.strip().startswith('//'))
+        self.assertNotIn('_isInViewport', strip_comments(rebuild))
+        self.assertNotIn('_isInViewport', strip_comments(update))
+        self.assertIn('var shouldPause = document.hidden || !this._scrollable;', update)
+        # 单条留言仍保持静态（不克隆、不跑 RAF）的既有需求不能丢。
+        self.assertIn('this._scrollable = this.originalCards.length > 1;', rebuild)
+
     def test_baked_pages_use_the_canonical_romance_start_time(self):
         import re
         raw = json.loads((ROOT / 'site' / 'data' / 'content' / 'site.json').read_text(encoding='utf-8'))
