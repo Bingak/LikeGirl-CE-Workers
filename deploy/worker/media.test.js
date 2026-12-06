@@ -54,6 +54,20 @@ test("upstream auth failures are reported without leaking the response body", as
   assert.deepEqual(await response.json(), { error: "Image host authorization failed", code: "upstream_auth", status: 401 });
 });
 
+test("retries a transient upstream challenge before succeeding", async t => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 1) return new Response("Just a moment", { status: 403 });
+    return Response.json([{ src: "https://img.lonelybing.top/file/ok.png" }]);
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const response = await handleMediaUpload(uploadRequest(), env);
+  assert.equal(response.status, 201);
+  assert.equal(calls, 2);
+});
+
 test("valid multipart upload forwards token only to fixed ImgBed endpoint", async t => {
   const originalFetch = globalThis.fetch;
   let called = 0;

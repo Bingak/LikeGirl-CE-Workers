@@ -142,32 +142,43 @@ export async function handleMediaUpload(request, env) {
   upstreamUrl.searchParams.set("returnFormat", "full");
   if (type.startsWith("image/")) upstreamUrl.searchParams.set("serverCompress", "false");
   if (folder) upstreamUrl.searchParams.set("uploadFolder", folder);
+  const upstreamHeaders = {
+    Authorization: `Bearer ${upstreamToken}`,
+    "User-Agent": UPSTREAM_USER_AGENT,
+    Accept: "application/json, text/plain, */*",
+    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+    Origin: ALLOWED_ORIGIN,
+    Referer: `${ALLOWED_ORIGIN}/`,
+  };
+  // ImgBed sits behind Cloudflare bot protection and intermittently answers
+  // Worker requests with a transient 403 challenge (or a 401/429 blip) even
+  // when the exact same token succeeds from a browser. Retry those a few
+  // times before surfacing an error so a batch upload does not fail
+  // file-by-file. A successful response (or a genuine 4xx) is not retried.
+  const MAX_UPLOAD_ATTEMPTS = 3;
+  let upstream = null, text = "", upstreamStatus = 0;
   try {
-    const upstream = await fetch(upstreamUrl, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${upstreamToken}`,
-        "User-Agent": UPSTREAM_USER_AGENT,
-        Accept: "application/json, text/plain, */*",
-        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-        Origin: ALLOWED_ORIGIN,
-        Referer: `${ALLOWED_ORIGIN}/`,
-      },
-      body: forward,
-    });
-    const text = await upstream.text();
-    if (!upstream.ok) {
-      const upstreamAuth = upstream.status === 401 || upstream.status === 403;
-      return json({
-        error: upstreamAuth ? "Image host authorization failed" : "Image host rejected the upload",
-        code: upstreamAuth ? "upstream_auth" : "upstream_rejected",
-        status: upstream.status,
-      }, 502, cors);
+    for (let attempt = 1; attempt <= MAX_UPLOAD_ATTEMPTS; attempt++) {
+      upstream = await fetch(upstreamUrl, { method: "POST", headers: upstreamHeaders, body: forward });
+      text = await upstream.text();
+      upstreamStatus = upstream.status;
+      if (upstream.ok) break;
+      const retryable = upstreamStatus === 401 || upstreamStatus === 403 || upstreamStatus === 429 || upstreamStatus >= 500;
+      if (!retryable || attempt === MAX_UPLOAD_ATTEMPTS) break;
+      await new Promise(resolve => setTimeout(resolve, 200 * attempt));
     }
-    let payload;
-    try { payload = JSON.parse(text); } catch (_) { return json({ error: "Image host returned an invalid response" }, 502, cors); }
-    const result = resultFromUpstream(payload, originalName, type);
-    if (!result) return json({ error: "Image host response did not contain a safe file URL" }, 502, cors);
-    return json({ success: true, data: result }, 201, cors);
   } catch (_) { return json({ error: "Image host unavailable" }, 502, cors); }
+  if (!upstream.ok) {
+    const upstreamAuth = upstreamStatus === 401 || upstreamStatus === 403;
+    return json({
+      error: upstreamAuth ? "Image host authorization failed" : "Image host rejected the upload",
+      code: upstreamAuth ? "upstream_auth" : "upstream_rejected",
+      status: upstreamStatus,
+    }, 502, cors);
+  }
+  let payload;
+  try { payload = JSON.parse(text); } catch (_) { return json({ error: "Image host returned an invalid response" }, 502, cors); }
+  const result = resultFromUpstream(payload, originalName, type);
+  if (!result) return json({ error: "Image host response did not contain a safe file URL" }, 502, cors);
+  return json({ success: true, data: result }, 201, cors);
 }

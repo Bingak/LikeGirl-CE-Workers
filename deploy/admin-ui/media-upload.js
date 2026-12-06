@@ -8,7 +8,7 @@
     location: 'Love/TouXiang'
   };
   var MAX_BYTES = 100 * 1024 * 1024;
-  var DEFAULT_QUALITY = 0.8;
+  var DEFAULT_QUALITY = 0.7;
   var liveUpload = null;
 
   // ---------------------------------------------------------------- video codec
@@ -276,7 +276,11 @@
       403: '上传请求来源未通过验证，请刷新管理页后重试。',
       413: '文件超过 100 MiB 上传上限。',
       415: '文件类型不受支持，请选择常见图片或视频格式。',
-      502: code === 'upstream_auth' ? 'ImgBed 拒绝了服务端上传凭据（HTTP ' + (upstreamStatus || 403) + '），请维护者检查该实例的 Token 权限或上传认证码。' : 'ImgBed 图片服务暂时不可用，请稍后重试。',
+      502: code === 'upstream_auth'
+        ? (upstreamStatus === 401
+            ? '图床鉴权失败（HTTP 401）：服务端令牌无效或已过期，请维护者重新生成 Token。'
+            : '图床拒绝请求（HTTP 403）：可能是 Bot 防护挑战或令牌缺少 upload 权限，已自动重试；若仍失败请联系维护者。')
+        : 'ImgBed 图片服务暂时不可用，请稍后重试。',
       503: '媒体上传服务尚未配置，请联系站点维护者。'
     };
     if (status && messages[status]) return messages[status];

@@ -6,7 +6,7 @@
   'use strict';
 
   var MAX_BYTES = 100 * 1024 * 1024;
-  var DEFAULT_QUALITY = 0.8;
+  var DEFAULT_QUALITY = 0.7;
   var FOLDER = 'Love/XiangCe';
   var uploadSessions = Object.create(null);
 
@@ -74,6 +74,7 @@
           var error = new Error(data.error || '上传失败（HTTP ' + xhr.status + '）');
           error.status = xhr.status;
           error.code = data.code;
+          error.upstreamStatus = data.status;
           reject(error);
           return;
         }
@@ -312,7 +313,7 @@
       ? window.LGDropdown.create({
           value: '2', placeholder: '并发数', ariaLabel: '并发上传数', searchable: false,
           wrapClassName: 'batch-upload__dropdown',
-          options: [{ value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }],
+          options: [{ value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }, { value: '4', label: '4' }, { value: '5', label: '5' }],
           onChange: function (value) { concurrencyValue = value || '2'; }
         })
       : null;
@@ -320,7 +321,7 @@
       concurrencyField.appendChild(concurrencyDropdown.element.parentNode);
     } else {
       var concurrency = el('select', 'field-input batch-upload__concurrency');
-      [1, 2, 3].forEach(function (value) { var option = el('option', null, String(value)); option.value = String(value); concurrency.appendChild(option); });
+      [1, 2, 3, 4, 5].forEach(function (value) { var option = el('option', null, String(value)); option.value = String(value); concurrency.appendChild(option); });
       concurrency.value = concurrencyValue;
       concurrency.addEventListener('change', function () { concurrencyValue = concurrency.value; });
       concurrencyField.appendChild(concurrency);
@@ -440,6 +441,7 @@
           });
         }).catch(function (error) {
           var message = (error && error.message) || '上传失败';
+          if (error && error.upstreamStatus) message += '（图床 ' + error.upstreamStatus + '）';
           failures.push(file.name + '：' + message);
           session.failedFiles.push(file);
           if (row) { row.classList.add('is-failed'); row._state.textContent = message; }
