@@ -272,36 +272,31 @@
             }
             // 状态类（在线 / 离开 / 离线）已在上面的时间分支里按分钟数切换过，
             // 这里不再重复覆盖，否则「在线」会被 !explicitlyOffline 重新写回「离开」。
-            // 气泡底部展示的是「位置」（市/区），和参考站一致：地图钉 + 地点文字。
-            // 旧版模板这里曾是状态胶囊（lgewui-head-avatar-mood），就地升级回位置胶囊，
-            // 避免线上旧 HTML 缓存里底部永远是「状态未设置」。
-            var legacyMood = q('.lgewui-head-avatar-mood', box);
-            if (!q('.lgewui-head-avatar-location', box) && legacyMood) {
-                legacyMood.classList.remove('lgewui-head-avatar-mood');
-                legacyMood.classList.add('lgewui-head-avatar-location');
-                var legacyMoodIcon = q('i', legacyMood);
-                if (legacyMoodIcon) {
-                    legacyMoodIcon.setAttribute('data-lucide', 'map-pin');
+            // 气泡底部展示后台设置的状态文字（后台「状态」那栏），不是定位城市。
+            // 兼容旧模板：个别页面底部可能残留「位置」胶囊，就地换回状态胶囊。
+            var legacyLocation = q('.lgewui-head-avatar-location', box);
+            if (!q('.lgewui-head-avatar-mood', box) && legacyLocation) {
+                legacyLocation.classList.remove('lgewui-head-avatar-location');
+                legacyLocation.classList.add('lgewui-head-avatar-mood');
+                var legacyLocationIcon = q('i', legacyLocation);
+                if (legacyLocationIcon) {
+                    legacyLocationIcon.setAttribute('data-lucide', 'message-circle');
                     if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
                 }
             }
-            var placeBox = q('.lgewui-head-avatar-location', box);
-            if (placeBox) {
-                var placeEm = q('em', placeBox);
-                // 位置来自 location.boy/girl 的 city（城市）或 label（区县），
-                // 两者都空时保留模板占位并隐藏胶囊，避免露出一颗空药丸。
-                var placeCity = text(place.city || '').trim();
-                var placeLabel = text(place.label || '').trim();
-                var placeText = placeCity || placeLabel;
-                if (placeText) {
-                    put(placeEm, placeText);
-                    placeBox.setAttribute('data-tooltip', placeLabel ? placeCity + ' · ' + placeLabel : placeText);
-                    placeBox.hidden = false;
-                    placeBox.removeAttribute('hidden');
-                    placeBox.style.display = '';
-                } else {
-                    placeBox.hidden = true;
-                }
+            var moodBox = q('.lgewui-head-avatar-mood', box);
+            if (moodBox) {
+                var moodEm = q('em', moodBox);
+                // 模板里写的是「状态未设置」，先留作占位文案。
+                var moodFallback = text(moodEm ? moodEm.textContent : '').trim() || '状态未设置';
+                var moodText = text(statusText).trim();
+                // 「离线 / 在线」是中间那颗时间胶囊的语义，拿来当状态会两行重复。
+                if (!moodText || /^(离线|在线|offline|online)$/i.test(moodText)) moodText = moodFallback;
+                put(moodEm, moodText);
+                // 胶囊始终显示：没有后台状态时也露出「状态未设置」占位，头像里不会缺一块。
+                moodBox.hidden = false;
+                moodBox.removeAttribute('hidden');
+                moodBox.style.display = '';
             }
             var emoji = q('.lgewui-head-avatar-status-emoji', box);
             if (emoji) { emoji.textContent = ''; emoji.hidden = true; }
