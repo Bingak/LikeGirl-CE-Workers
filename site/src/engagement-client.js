@@ -80,6 +80,16 @@
         }).catch(function () {});
     });
   }
+  // 站点内容是异步渲染的，模板计数器初始写死为 0。 hydrate 完成后只读取一次
+  // 真实计数（不增加浏览量），避免「第一次打开是 0，点一下点赞才刷新」。
+  function syncCounters() {
+    if (isAlbumPage()) {
+      var slug = albumSlug();
+      if (slug) getAlbum().then(renderAlbum).catch(function () {});
+      return;
+    }
+    renderListCounters();
+  }
   function renderSite(data) {
     [['busuanzi_today_pv', data.todayPv], ['busuanzi_today_uv', data.todayUv], ['busuanzi_site_pv', data.totalPv], ['busuanzi_site_uv', data.totalUv]].forEach(function (pair) {
       var el = document.getElementById(pair[0]); if (el) el.textContent = n(pair[1]);
@@ -137,7 +147,12 @@
       })
       .catch(logError).finally(function () { busy = false; });
   }, true);
-  document.addEventListener('lg:site-content', function () { setTimeout(renderListCounters, 0); });
+  // 站点内容 hydrate 完成后计数节点才出现，这里补一次只读刷新（不增加浏览量）。
+  document.addEventListener('lg:site-content', function () { setTimeout(syncCounters, 0); });
+  // hydrate 可能早于本脚本注册监听；ready 再兜底一次，确保首屏不是 0。
+  if (window.LGSiteContent && window.LGSiteContent.ready) {
+    window.LGSiteContent.ready.then(function () { setTimeout(syncCounters, 0); }).catch(function () {});
+  }
   function visitorHeaders() { var id = visitorId(); return id ? { 'X-LG-Visitor': id } : {}; }
   function targetStatus(targetType, targetId) {
     return fetch(endpoint + '?target_type=' + encodeURIComponent(targetType) + '&target_id=' + encodeURIComponent(targetId) + '&action=status', { credentials: 'same-origin', headers: visitorHeaders() })

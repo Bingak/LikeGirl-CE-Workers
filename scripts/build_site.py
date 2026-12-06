@@ -226,6 +226,27 @@ def clear_public_snapshots(public_dir: Path) -> None:
         index.write_text(html, encoding="utf-8")
 
 
+def sync_home_alias(public_dir: Path) -> None:
+    """Keep index.html (what the worker serves for `/`) identical to index.php.
+
+    index.php is the maintained homepage template; index.html is only an alias
+    so the root URL resolves. The committed alias had drifted back into a stale
+    capture whose truncated `<img data-src=...` swallowed the whole
+    `<section id="messages">` start tag, so the message scroller never hydrated
+    until you visited another page first. Regenerating the alias from the
+    template makes that drift impossible.
+    """
+    source = public_dir / "index.php"
+    target = public_dir / "index.html"
+    if not source.is_file():
+        return
+    # Work on bytes so the alias keeps the template's exact line endings (CRLF).
+    data = source.read_bytes()
+    # The alias lives at `/`, so its canonical URL points at the root.
+    data = data.replace(b"https://loveylove.cn/index.php", b"https://loveylove.cn/")
+    target.write_bytes(data)
+
+
 def ensure_site_content_script(page: Path) -> None:
     """Insert the runtime content hydrator on every page with the shared header."""
     if not page.is_file():
@@ -403,6 +424,9 @@ def main() -> None:
         shutil.rmtree(WORK)
     shutil.copytree(SOURCE_PUBLIC, WORK)
     clear_public_snapshots(WORK)
+    # `/` is served from index.html; regenerate it from the maintained template
+    # so the root page can never drift back into a stale capture.
+    sync_home_alias(WORK)
 
     print("2/4 Loading site/serve.py URL rewriter ...")
     sys.path.insert(0, str(SITE))
