@@ -942,6 +942,11 @@
             this._init();
             this._onSiteContentMessages = () => this.refreshCards();
             document.addEventListener('lg:site-content:messages', this._onSiteContentMessages);
+            // 留言卡由 site-content.js 异步注入：数据可能早于或晚于这里初始化完成。
+            // 数据就绪后再强制重建一次，避免首访停在「空轨道 → 静态卡」的竞态里。
+            if (window.LGSiteContent && window.LGSiteContent.ready) {
+                window.LGSiteContent.ready.then(() => this.refreshCards());
+            }
         }
 
         refreshCards() {
@@ -957,6 +962,10 @@
         _rebuild() {
             this._scrollable = this.originalCards.length > 1;
             this.container.classList.toggle('is-static', !this._scrollable);
+            if (this._scrollable && this._isInViewport && !document.hidden) {
+                this._paused = false;
+                if (!this.animationFrameId) this._start();
+            }
             this.track.replaceChildren(...this.originalCards);
             this.clonedCards = [];
             if (this._scrollable) {
@@ -986,10 +995,12 @@
 
         _updatePaused() {
             var shouldPause = document.hidden || !this._isInViewport || !this._scrollable;
-            if (shouldPause && !this._paused) {
+            if (shouldPause) {
                 this._paused = true;
                 if (this.animationFrameId) { cancelAnimationFrame(this.animationFrameId); this.animationFrameId = null; }
-            } else if (!shouldPause && this._paused) {
+            } else {
+                // 数据注入后可能从「空轨道」变成多卡，此时 _paused 未必是 true；
+                // 只要没有在跑 RAF 就无条件恢复，避免永久停在静态状态。
                 this._start();
             }
         }

@@ -1079,12 +1079,20 @@
     var parsed = Date.parse(String(value || ''));
     return Number.isFinite(parsed) ? parsed : 0;
   }
+  function statusTimeValue(row) {
+    var value = row && (row.updated_at || row.updatedAt || row.timestamp);
+    if (typeof value === 'number' && value > 0) return value < 1e12 ? value * 1000 : value;
+    var parsed = Date.parse(String(value || '').replace(' ', 'T'));
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
   function currentStatusIndex() {
     var list = Array.isArray(state.content.status) ? state.content.status : [];
     var owner = statusOwnerRole();
     var found = -1;
     list.forEach(function (item, index) {
-      if (isRecord(item) && statusRoleOf(item.role) === owner) found = index;
+      if (!isRecord(item) || statusRoleOf(item.role) !== owner) return;
+      // 当前状态 = 同角色里 updated_at 最新的一条，必须和前台头像的选取规则一致。
+      if (found < 0 || statusTimeValue(item) > statusTimeValue(list[found])) found = index;
     });
     return found;
   }
@@ -1102,8 +1110,8 @@
     var list = Array.isArray(state.content.status) ? state.content.status : [];
     var previous = state.original && Array.isArray(state.original.status) ? state.original.status : [];
     var owner = statusOwnerRole();
-    var current = null;
-    list.forEach(function (item) { if (isRecord(item) && statusRoleOf(item.role) === owner) current = item; });
+    var currentIndex = currentStatusIndex();
+    var current = currentIndex >= 0 ? list[currentIndex] : null;
     if (!current) return;
     var before = null;
     previous.forEach(function (item) { if (isRecord(item) && statusRoleOf(item.role) === owner) before = item; });

@@ -199,13 +199,26 @@
         all('.img-male > .shadow-blur, .img-female > .shadow-blur').forEach(function (el) {
             put(el, el.parentElement.classList.contains('img-female') ? config.femaleName : config.maleName);
         });
+        function statusTimeValue(entry) {
+            var value = entry && (entry.updated_at || entry.updatedAt || entry.timestamp);
+            if (typeof value === 'number' && value > 0) return value < 1e12 ? value * 1000 : value;
+            var parsed = Date.parse(String(value || '').replace(' ', 'T'));
+            return Number.isFinite(parsed) ? parsed : 0;
+        }
+
         function person(slot, short, name, place, index) {
             var box = q('.img-' + slot);
             if (!box) return;
-            var row = status.find(function (entry) {
+            var wanted = slot === 'male' ? 'bing' : 'yoren';
+            var row = {};
+            status.forEach(function (entry) {
                 var id = text(entry.id).toLowerCase();
-                return entry.role === (slot === 'male' ? 'bing' : 'yoren') || id === slot || id === short || text(entry.title) === name;
-            }) || {};
+                if (!(entry.role === wanted || id === slot || id === short || text(entry.title) === name)) return;
+                // 后台把「当前状态」定义为同角色里 updated_at 最新的那一条。
+                // 头像必须取同一条，否则多条历史状态并存时会一直显示最旧的一条，
+                // 后台改动看起来「没生效」（其实 D1 已经更新了）。
+                if (!row.id || statusTimeValue(entry) > statusTimeValue(row)) row = entry;
+            });
             var namedStatus = data.status && !Array.isArray(data.status) ? data.status[name] : null;
             if (namedStatus != null && !row.id) row = typeof namedStatus === 'object' ? namedStatus : { text: namedStatus };
             var statusText = text(row.text || row.status || '').trim();
