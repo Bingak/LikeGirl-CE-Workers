@@ -277,7 +277,7 @@ test("save writes D1 first and publishes 13 section JSON files to GitHub", async
   const cookie = await login();
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
-  const updated = { ...content, site: { title: '恋爱小窝' } };
+  const updated = { ...content, site: { title: 'LOVE NEST' } };
   const store = tokenStore();
   const adminEnv = { ...env, DB: makeDb(store, content) };
   const written = new Map();

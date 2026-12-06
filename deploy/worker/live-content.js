@@ -124,7 +124,7 @@ export function projectContent(input) {
   const mapMessages=roots.map(m=>({...m,coords:coords(m)}));
   // 地图「留言模式」只展示留言，不再混入已下线的足迹板块。
   const mapFootprints=mapMessages;
-  const mapConfig={title:content.site.title||'恋爱小窝',version:'2.2.10',enabled:true,provider:'amap',apiKey:''};
+  const mapConfig={title:content.site.title||'LOVE NEST',version:'2.2.10',enabled:true,provider:'amap',apiKey:''};
   const lovers=content.location.lovers, startDate=content.site.startTime||content.site.siteStartTime||'';
   const out={'site-content':projectedContent,'map_config':mapConfig,'map_albums':{albums},'map_events':{events},'map_messages':{messages:mapMessages},'map_moments':{moments},'map_milestones':{milestones},'map_lovers':{lovers,loveStartDate:startDate,milestones},'map_footprints':{footprints:mapFootprints},timeline:{code:200,data:content.timeline},moments,'messages-list-all':{code:200,msg:'查询成功',data:{items:allMessages,pagination:{page:1,limit:Math.max(50,allMessages.length),total:allMessages.length,has_more:false}}},map_all:{config:mapConfig,lovers,loveStartDate:startDate,milestones,footprints:mapFootprints,events,albums,messages:mapMessages,moments}};
   for (const a of content.albums) { const code=String(a.code??a.id??''), detail=photos.filter(p=>String(p.album_code??p.album_id??code)===code).map(detailPhoto); out[`photos_${code}_p1`]=photoList(a,detail); out[`map_album_photos_${code}`]={photos:detail.map(p=>({id:p.id,url:p.photo_url,thumb:p.photo_thumb,date:p.photo_date,location:p.photo_location,coords:p.photo_lng!=null&&p.photo_lat!=null?[p.photo_lng,p.photo_lat]:null,isVideo:p.isVideo})),code}; }

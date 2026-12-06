@@ -2,24 +2,24 @@
 
 <link rel="icon" href="/favicon.png?wm=dd89348a" />
 <meta name="viewport" content="width=device-width,minimum-scale=1.0,maximum-scale=1.0,user-scalable=no">
-<meta name="description" content="情侣小站,恋爱记录,情侣纪念网站,爱情小站,Bing与Yoren的爱情故事,恋爱小窝,恋爱小窝,Bing与Yoren的恋爱小窝">
-<meta name="keywords" content="情侣小站,恋爱记录,情侣纪念网站,爱情小站,Bing与Yoren的爱情故事,恋爱小窝,Bing与Yoren的恋爱小窝">
+<meta name="description" content="情侣小站,恋爱记录,情侣纪念网站,爱情小站,Bing与Yoren的爱情故事,LOVE NEST,Bing与Yoren的LOVE NEST">
+<meta name="keywords" content="情侣小站,恋爱记录,情侣纪念网站,爱情小站,Bing与Yoren的爱情故事,LOVE NEST,Bing与Yoren的LOVE NEST">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://loveylove.cn/head.php">
 
 <!-- Open Graph (Facebook/微信/QQ) -->
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="恋爱小窝">
-<meta property="og:title" content="恋爱小窝">
-<meta property="og:description" content="情侣小站,恋爱记录,情侣纪念网站,爱情小站,Bing与Yoren的爱情故事,恋爱小窝,恋爱小窝,Bing与Yoren的恋爱小窝">
+<meta property="og:site_name" content="LOVE NEST">
+<meta property="og:title" content="LOVE NEST">
+<meta property="og:description" content="情侣小站,恋爱记录,情侣纪念网站,爱情小站,Bing与Yoren的爱情故事,LOVE NEST,Bing与Yoren的LOVE NEST">
 <meta property="og:url" content="https://loveylove.cn/head.php">
-<meta property="og:image" content="恋爱小窝">
+<meta property="og:image" content="LOVE NEST">
 
 <!-- Twitter Card -->
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="恋爱小窝">
-<meta name="twitter:description" content="情侣小站,恋爱记录,情侣纪念网站,爱情小站,Bing与Yoren的爱情故事,恋爱小窝,恋爱小窝,Bing与Yoren的恋爱小窝">
-<meta name="twitter:image" content="恋爱小窝">
+<meta name="twitter:title" content="LOVE NEST">
+<meta name="twitter:description" content="情侣小站,恋爱记录,情侣纪念网站,爱情小站,Bing与Yoren的爱情故事,LOVE NEST,Bing与Yoren的LOVE NEST">
+<meta name="twitter:image" content="LOVE NEST">
 
     <!-- Google Fonts 本地化版本：全部字体随站点发布，不依赖外部 CDN -->
     <!-- 首屏就用到的装饰字体提前预载，避免名字标签先闪默认字体再切换 -->
@@ -125,7 +125,7 @@
 
 <!-- LG_NewUI 核心框架 -->
 <script>
-    window.LG_CONFIG = Object.assign(window.LG_CONFIG || {}, {"title":"恋爱小窝","boy":"Bing","girl":"Yoren","startTime":"2026-11-08T13:20","version":"2.2.10","pcCarouselHeight":"80vh","mobileCarouselHeight":"45vh","pcPhotoCoverHeight":"80vh","mobilePhotoCoverHeight":"60vh","pcImgMaxHeight":"450px","mobileImgMaxHeight":"260px","maleName":"Bing","maleAvatar":"/uploads/me_bing.jpg","femaleName":"Yoren","femaleAvatar":"/uploads/me_yoren.jpg","siteBase":"","assetBase":"","imageErrorFallback":"/Style/img/file-placeholder.svg?wm=dd89348a","owoBase":"/OwO","soloMode":false,"weatherEnabled":true,"weatherToken":"","soloOwnerGeo":null,"bannedChars":"","endpoints":{"mapApi":"/assets/map-api.php","weatherNow":"/services/weather.php","interaction":"/services/interaction.php"},"anonymousAvatar":"/uploads/me_bing.jpg","userCity":"","visitorWeatherEnabled":true});
+    window.LG_CONFIG = Object.assign(window.LG_CONFIG || {}, {"title":"LOVE NEST","boy":"Bing","girl":"Yoren","startTime":"2026-11-08T13:20","version":"2.2.10","pcCarouselHeight":"80vh","mobileCarouselHeight":"45vh","pcPhotoCoverHeight":"80vh","mobilePhotoCoverHeight":"60vh","pcImgMaxHeight":"450px","mobileImgMaxHeight":"260px","maleName":"Bing","maleAvatar":"/uploads/me_bing.jpg","femaleName":"Yoren","femaleAvatar":"/uploads/me_yoren.jpg","siteBase":"","assetBase":"","imageErrorFallback":"/Style/img/file-placeholder.svg?wm=dd89348a","owoBase":"/OwO","soloMode":false,"weatherEnabled":true,"weatherToken":"","soloOwnerGeo":null,"bannedChars":"","endpoints":{"mapApi":"/assets/map-api.php","weatherNow":"/services/weather.php","interaction":"/services/interaction.php"},"anonymousAvatar":"/uploads/me_bing.jpg","userCity":"","visitorWeatherEnabled":true});
 
     // AOS 动画配置（供 lg-app.js 的 AOSManager 使用）
     window.LG_AOS_CONFIG = {"enabled":true,"animation":"fade-up","duration":800,"delay":0,"interval":50,"maxDelay":300,"easing":"ease-out-cubic","offset":50,"once":true,"mirror":true,"anchorPlacement":"top-bottom"};
@@ -3052,7 +3052,7 @@
             </a>
         </div>
         <div class="logo">
-                        <h1><a class="alogo" href="index.php" style="font-family:'Pacifico','Noto Serif SC Web','Noto Serif SC',cursive"><span data-site-content="title">恋爱小窝</span><span class="alogo-home-icon"><i class="ph-fill ph-house"></i></span></a></h1>
+                        <h1><a class="alogo" href="index.php" style="font-family:'Pacifico','Noto Serif SC Web','Noto Serif SC',cursive"><span data-site-content="title">LOVE NEST</span><span class="alogo-home-icon"><i class="ph-fill ph-house"></i></span></a></h1>
         </div>
         <!-- 吸顶时显示的右侧区域: 地图 + 情侣头像 -->
         <div class="lgnewui-header-actions" id="lgnewuiHeaderActions">

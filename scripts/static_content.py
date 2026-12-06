@@ -278,7 +278,7 @@ def apply_snapshot(api_data):
     # The map's message mode also renders one card per location-bearing message.
     # 地图「留言模式」只展示留言，不再混入已下线的足迹板块。
     map_footprints = [{**p, "coords": _coords(p)} for p in map_messages]
-    map_config = {"title": content["site"].get("title", "恋爱小窝"), "version": "2.2.10", "enabled": True, "provider": "amap", "apiKey": ""}
+    map_config = {"title": content["site"].get("title", "LOVE NEST"), "version": "2.2.10", "enabled": True, "provider": "amap", "apiKey": ""}
     lovers = content["location"].get("lovers", [])
     start_date = content["site"].get("startTime") or content["site"].get("siteStartTime") or ""
     map_modules = {

@@ -1,6 +1,6 @@
 # Bing & Yoren — LOVE NEST の小窝
 
-正式发布版：一个由 Cloudflare Workers 托管的静态恋爱小窝。页面模板、静态资源与 API 数据快照全部随仓库提供，`npm run build` 即可生成完整部署包；构建不依赖外部归档、素材站下载或爬取。
+正式发布版：一个由 Cloudflare Workers 托管的静态LOVE NEST。页面模板、静态资源与 API 数据快照全部随仓库提供，`npm run build` 即可生成完整部署包；构建不依赖外部归档、素材站下载或爬取。
 
 部署架构、配置与排障见 [代码块.md](docs/代码块.md)；后台各板块的使用说明见 [后台使用说明.md](docs/后台使用说明.md)。
 

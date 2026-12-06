@@ -1608,7 +1608,7 @@
     state.content = data.content && typeof data.content === 'object' ? data.content : {};
     // D1 里 site 板块可能还是空对象，先在草稿里补齐常用项，避免「网站设置」空白。
     if (state.content && isRecord(state.content.site)) {
-      var siteDefaults = { boy: 'Bing', girl: 'Yoren', title: '恋爱小窝', logo: '陪伴是最长情的告白~',
+      var siteDefaults = { boy: 'Bing', girl: 'Yoren', title: 'LOVE NEST', logo: '陪伴是最长情的告白~',
         writing: 'Like Girl', startTime: '2026-11-08T13:20:00+08:00', siteStartTime: '2026-11-30' };
       Object.keys(siteDefaults).forEach(function (key) {
         if (!Object.prototype.hasOwnProperty.call(state.content.site, key)) state.content.site[key] = siteDefaults[key];
