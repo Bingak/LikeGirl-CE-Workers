@@ -157,11 +157,19 @@
         config.startTime = text(site.startTime);
         siteRuntime(site.siteStartTime);
         all('.lgnewui-home-weather-card[data-weather-slot]').forEach(function (card) {
-            var slot = card.getAttribute('data-weather-slot') === '2' ? girl : boy;
+            var isGirl = card.getAttribute('data-weather-slot') === '2';
+            var slot = isGirl ? girl : boy;
+            var name = isGirl ? config.femaleName : config.maleName;
+            var avatar = isGirl ? config.femaleAvatar : config.maleAvatar;
             var city = text(slot.city || slot.label);
-            if (!city) return;
-            card.setAttribute('data-location-name', city);
-            put(q('.lgnewui-home-weather-text-city', card), city);
+            if (city) {
+                card.setAttribute('data-location-name', city);
+                put(q('.lgnewui-home-weather-text-city', card), city);
+            }
+            // 天气卡上的名字与头像同样以后台「站点设置 / 位置」为准。
+            put(q('.lgnewui-home-weather-username', card), name);
+            var avatarImg = q('.lgnewui-home-weather-avatar', card);
+            if (avatarImg && avatar) setImage(avatarImg, avatar, name);
         });
         // 时间轴页面把两位主角的头像写死在 timeline.php 里，后台换头像后那边不会跟着变；
         // 这里把站点配置回灌进 TIMELINE_AUTHORS，页面只要重新渲染卡片就能拿到新头像。
@@ -180,6 +188,17 @@
         all('[data-site-content="title"]').forEach(function (el) { put(el, config.title); });
         all('[data-site-content="boy"]').forEach(function (el) { put(el, config.maleName); });
         all('[data-site-content="girl"]').forEach(function (el) { put(el, config.femaleName); });
+        // 吸顶 Logo、头像下方的名字气泡都写死在模板里；后台改名后要在这里回灌，
+        // 以 data-lg-tip（Bing / Yoren）或所在头像容器判定归属。
+        all('.stuck-logo__name').forEach(function (el) {
+            var tip = text(el.getAttribute('data-lg-tip')).toLowerCase();
+            var isGirl = tip === text(config.femaleName).toLowerCase() || tip === 'yoren' || tip === 'girl' || tip === 'female';
+            put(el, isGirl ? config.femaleName : config.maleName);
+            el.setAttribute('data-lg-tip', isGirl ? config.femaleName : config.maleName);
+        });
+        all('.img-male > .shadow-blur, .img-female > .shadow-blur').forEach(function (el) {
+            put(el, el.parentElement.classList.contains('img-female') ? config.femaleName : config.maleName);
+        });
         function person(slot, short, name, place, index) {
             var box = q('.img-' + slot);
             if (!box) return;
@@ -308,6 +327,20 @@
             ? savedDistanceKm : haversineKm(boy.coords, girl.coords);
         var distance = Number.isFinite(distanceKm) ? distanceKm.toFixed(1) : '—';
         all('.km-value').forEach(function (el) { put(el, distance); });
+        // 地图 lovers 模式的名字/头像/坐标也写死在模板里，改后台位置后要同步。
+        if (window.LGMAP_CONFIG && Array.isArray(window.LGMAP_CONFIG.lovers)) {
+            var loverFields = [[boy, config.maleName, config.maleAvatar], [girl, config.femaleName, config.femaleAvatar]];
+            window.LGMAP_CONFIG.lovers.forEach(function (lover, i) {
+                var src = loverFields[i];
+                if (!src) return;
+                if (src[0].coords) lover.coords = src[0].coords;
+                if (src[1]) { lover.name = src[1]; }
+                var label = text(src[0].city || src[0].label);
+                if (label) lover.label = label;
+                var avatar = text(src[0].avatar) || src[2];
+                if (avatar) lover.avatar = avatar;
+            });
+        }
         var settings = data.commentSettings || {};
         config.commentSettings = settings;
         var disabled = settings.enableComments === false;
@@ -321,6 +354,11 @@
             if (disabled) { button.disabled = true; button.dataset.disabledBySettings = '1'; }
             else if (button.dataset.disabledBySettings) { button.disabled = false; delete button.dataset.disabledBySettings; }
         });
+        // 各页 <title> 里写死了站名（「关于 — LOVE NEST」等），后台改站名后同步替换，
+        // 只换站名那一段，保留页面自己的前缀。首页计时器那里仍整段用站名。
+        if (config.title && document.title.indexOf('LOVE NEST') !== -1) {
+            document.title = document.title.replace(/LOVE NEST/g, config.title);
+        }
         if (q('#lgnewui-day-counter-days')) { if (config.title) document.title = config.title; startCounter(config.startTime); }
     }
 

@@ -4061,7 +4061,7 @@
                         <span class="badge-subject">Copyright</span>
                         <span class="badge-value bg-DIY1">
                             ©
-                            2026 Bing &amp; Yoren 版权所有
+                            <span data-site-copyright>2026 Bing &amp; Yoren 版权所有</span>
                         </span>
                     </a>
                 </p>
