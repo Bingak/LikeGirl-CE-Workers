@@ -185,7 +185,7 @@ test('homepage message cards hydrate from live Durable Object message-list data'
   dom.document.querySelector = selector => selector === '.lgnewui-home-message-track' ? track : null;
   dom.document.dispatchEvent = e => { if (e.type === 'lg:site-content:messages') { event = e; refreshed++; } };
   const content = { ...baseData, messages: [] };
-  const liveMessage = { id: 'live-1', text: 'live visitor note', name: 'Visitor', timeStr: 'now' };
+  const liveMessage = { id: 'live-1', text: 'live visitor note', name: 'Visitor', timeStr: 'now', qq: '2705079980' };
   const fetchUrls = [];
   const window = {
     LG_CONFIG: { siteBase: '/', siteId: 'test', anonymousAvatar: '/uploads/me_bing.jpg' },
@@ -213,13 +213,34 @@ test('homepage message cards hydrate from live Durable Object message-list data'
   const bodyNode = card.children.find(c => String(c.className || '').includes('lgnewui-home-message-content'));
   assert.ok(bodyNode, 'card renders a message content node');
   assert.equal(bodyNode.textContent, 'live visitor note');
-  // 即使访客留言没有头像，滚动卡也要渲染后台默认头像，不能缺图。
+  // 头像规则跟留言页一致：有 QQ 号走 qlogo，匿名/无 QQ 用后台默认头像。
   const headerNode = card.children.find(c => String(c.className || '').includes('lgnewui-home-message-header'));
   assert.ok(headerNode, 'card renders a message header node');
   const avatarNode = headerNode.children.find(c => String(c.className || '').includes('lgnewui-home-message-avatar'));
   assert.ok(avatarNode, 'card renders an avatar even when the message has none');
-  assert.equal(avatarNode.src, 'https://example.test/uploads/me_bing.jpg');
+  assert.equal(avatarNode.src, 'https://q1.qlogo.cn/g?b=qq&nk=2705079980&s=100');
+  assert.equal(avatarNode.alt, 'Visitor');
+
+  // 改动后再跑一次 hydrate：匿名留言仍回退到后台默认头像（与留言页 anonAvatar 一致）。
+  const anonMessage = { id: 'live-2', text: 'anonymous note', name: '匿名', timeStr: 'now', qq: 'anon' };
+  const anonWindow = {
+    LG_CONFIG: { siteBase: '/', siteId: 'test', anonymousAvatar: '/uploads/me_bing.jpg', anonAvatars: ['/uploads/anon.webp'] },
+    location: { origin: 'https://example.test', pathname: '/', search: '' }, URL,
+    CustomEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init); } },
+    fetch: async url => ({ ok: true, json: async () => String(url).includes('/services/message-list.php')
+      ? { code: 200, data: { items: [anonMessage], pagination: { total: 1 } } } : content }),
+    addEventListener() {}, console,
+  };
+  vm.runInNewContext(source, { window: anonWindow, document: dom.document, URL, console });
+  dom.runReady();
+  await anonWindow.LGSiteContent.ready;
+  const anonCard = track.children[0];
+  const anonAvatar = anonCard.children.find(c => String(c.className || '').includes('lgnewui-home-message-header'))
+    .children.find(c => String(c.className || '').includes('lgnewui-home-message-avatar'));
+  assert.equal(anonAvatar.src, 'https://example.test/uploads/anon.webp');
+
+  // 第二次 hydrate 覆盖 track：计数/事件按最后一次（匿名留言）为准。
   assert.equal(hydrated.stats.messages.total, 1);
-  assert.equal(refreshed, 1);
-  assert.deepEqual(Array.from(event.detail), [liveMessage]);
+  assert.equal(refreshed, 2);
+  assert.deepEqual(Array.from(event.detail), [anonMessage]);
 });

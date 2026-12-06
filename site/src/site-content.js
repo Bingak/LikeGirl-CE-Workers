@@ -1096,6 +1096,19 @@
         return parent;
     }
 
+    // 头像规则和留言页 page-messages.js 保持一致：优先用留言自带头像，
+    // 否则 QQ 号走 qlogo，匿名/无 QQ 用站点默认头像。
+    function messageAvatar(row) {
+        var own = text(row.avatar);
+        if (/^https?:\/\//i.test(own) || own.charAt(0) === '/' || own.indexOf('data:image/') === 0) return own;
+        var anonList = Array.isArray(config.anonAvatars) ? config.anonAvatars : [];
+        var fallback = anonList[0] || text(config.anonymousAvatar) || '/uploads/me_bing.jpg';
+        if (text(row.qq) === 'anon' || !text(row.qq)) return fallback;
+        var qq = text(row.qq).trim();
+        if (/^\d{5,12}$/.test(qq)) return 'https://q1.qlogo.cn/g?b=qq&nk=' + qq + '&s=100';
+        return fallback;
+    }
+
     // 留言卡的徽章文案：后台只给 type/level，参考站还有「管理员 / N 级」两种展示。
     function badgeMeta(row) {
         var badge = row.badge || {};
@@ -1123,9 +1136,8 @@
             var card = add(track, 'a', 'lgnewui-home-message-card');
             card.href = route('messages.php') + '#comment_' + encodeURIComponent(row.id);
             var header = add(card, 'div', 'lgnewui-home-message-header');
-            // 访客留言没有头像时回退到站点后台配置的默认头像，保证滚动卡始终有头像。
-            var avatar = text(row.avatar) || text(config.anonymousAvatar) || '/uploads/me_bing.jpg';
-            image(header, 'lgnewui-home-message-avatar', avatar, row.name || '访客');
+            // 与留言页一致：QQ 头像用 qlogo，匿名/无头像用站点默认头像。
+            image(header, 'lgnewui-home-message-avatar', messageAvatar(row), row.name || '访客');
             var info = add(header, 'div', 'lgnewui-home-message-user-info');
             // 名字、徽章、时间分两行排：徽章跟名字同一行，时间单独一行。
             var nameRow = add(info, 'div', 'lgnewui-home-message-name-row');
