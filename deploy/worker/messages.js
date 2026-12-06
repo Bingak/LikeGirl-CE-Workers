@@ -27,6 +27,32 @@ function getAddress(request) {
   const raw = request.headers.get('CF-Connecting-IP') || 'unknown';
   return raw.slice(0, 80);
 }
+/**
+ * 留言卡底部要显示「系统 · 浏览器」两个标签，但入库时只存了原始 UA 串。
+ * 这里在读接口解析一次，避免为了两个标签再往表里加列（老数据也就都有值了）。
+ */
+function describeUserAgent(value) {
+  const ua = typeof value === 'string' ? value : '';
+  if (!ua) return { os: '', browser: '' };
+  let os = '';
+  if (/Windows NT 10\.0/i.test(ua)) os = 'Windows';
+  else if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/iPhone|iPod/i.test(ua)) os = 'iOS';
+  else if (/iPad/i.test(ua)) os = 'iPadOS';
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+  else if (/CrOS/i.test(ua)) os = 'ChromeOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+  let browser = '';
+  if (/MicroMessenger/i.test(ua)) browser = '微信';
+  else if (/Edg(e|A|iOS)?\//i.test(ua)) browser = 'Edge';
+  else if (/OPR\/|Opera/i.test(ua)) browser = 'Opera';
+  else if (/Firefox\/|FxiOS/i.test(ua)) browser = 'Firefox';
+  else if (/CriOS/i.test(ua)) browser = 'Chrome';
+  else if (/Chrome\//i.test(ua)) browser = 'Chrome';
+  else if (/Safari\//i.test(ua)) browser = 'Safari';
+  return { os, browser };
+}
 function isAllowedOrigin(request, url) {
   const origin = request.headers.get('Origin');
   return origin === url.origin;
@@ -284,7 +310,8 @@ export class Messages {
       const items = this.sql.exec('SELECT id, parent_id, name, qq, text, city, weather, weather_icon, latitude, longitude, user_agent, created_at, pending, hidden FROM messages WHERE hidden=0 ORDER BY created_at DESC LIMIT ?', MAX_ROWS).toArray().map((row) => ({
         id: row.id, parent_id: row.parent_id || null, reply_to_id: null, name: row.name, qq: row.qq,
         text: row.text, city: row.city || '', weather: row.weather || '', weather_icon: row.weather_icon || '', lat: row.latitude, lng: row.longitude,
-        os: '', browser: '', timestamp: row.created_at, timeStr: new Date(row.created_at).toISOString(), like_count: 0,
+        os: describeUserAgent(row.user_agent).os, browser: describeUserAgent(row.user_agent).browser,
+        timestamp: row.created_at, timeStr: new Date(row.created_at).toISOString(), like_count: 0,
         isAnon: row.qq === 'anon', avatar: row.avatar || '', pending: !!row.pending, badge: { type: 'visitor', level: 1, label: '访客' }, replyCount: 0,
       }));
       const counts = new Map();

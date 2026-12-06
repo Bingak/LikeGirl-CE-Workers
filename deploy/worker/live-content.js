@@ -86,7 +86,14 @@ function firstImage(...candidates) {
   }
   return '';
 }
-function mapAlbum(a, photos) { const code=String(a.code??a.id??''); const own=photos.filter(p=>String(p.album_code??p.album_id??code)===code); const count=own.length; const fallback=firstImage(own[0]?.photo_thumb, own[0]?.thumb, own[0]?.photo_url, own[0]?.url); return {name:a.title??a.name??'',city:a.city??a.location??'',coords:coords(a),image:firstImage(a.image, a.cover, a.thumb)||fallback,thumb:firstImage(a.thumb, a.cover, a.image)||fallback,date:a.date??'',desc:a.description??a.desc??'',code,count,photoCount:count}; }
+function mapAlbum(a, photos) { const code=String(a.code??a.id??''); const own=photos.filter(p=>String(p.album_code??p.album_id??code)===code); const count=own.length; const fallback=firstImage(own[0]?.photo_thumb, own[0]?.thumb, own[0]?.photo_url, own[0]?.url); return {name:a.title??a.name??'',city:a.city??a.location??'',coords:coords(a),image:firstImage(a.image, a.cover, a.thumb)||fallback,thumb:firstImage(a.thumb, a.cover, a.image)||fallback,date:a.date??'',desc:a.description??a.desc??'',author:albumAuthor(a),code,count,photoCount:count}; }
+/* 相册作者：后台可写字符串或 {name,avatar}，老数据留空时交给前台用站点属主兜底。 */
+function albumAuthor(a) {
+  const raw = a.author ?? a.owner ?? null;
+  if (raw && typeof raw === 'object') return { name: String(raw.name ?? ''), avatar: String(raw.avatar ?? raw.image ?? '') };
+  const name = typeof raw === 'string' ? raw.trim() : '';
+  return name ? { name, avatar: String(a.author_avatar ?? a.authorAvatar ?? '') } : null;
+}
 function mapEvent(e) { const picture=firstImage(e.image, e.thumb, e.imgurl); return {id:e.id??0,name:e.name??e.eventname??'',done:!!e.done,date:e.date??'',city:e.city??'',image:picture,thumb:picture,coords:coords(e),icon:e.icon??0,imgurl:e.imgurl??''}; }
 function detailPhoto(p,i) { return {id:p.id??i+1,photo_text:p.photo_text??p.title??'',photo_url:p.photo_url??p.url??'',photo_thumb:p.photo_thumb??p.thumb??p.url??'',photo_date:p.photo_date??p.date??'',photo_location:p.photo_location??p.location??'',isVideo:!!(p.isVideo??p.is_video),photo_lat:p.photo_lat??p.lat??null,photo_lng:p.photo_lng??p.lng??null}; }
 function photoList(album, photos) { const videos=photos.filter(p=>p.isVideo).length,total=photos.length; return {code:200,msg:'ok',data:{album:{title:album.title??album.name??'',date:album.date??'',location:album.location??'',desc:album.description??album.desc??'',cover:album.cover??'',author:album.author??'Bing'},photos,counts:{total,image:total-videos,video:videos},pagination:{page:1,per_page:Math.max(20,total),total,total_pages:1,has_more:false}}}; }
