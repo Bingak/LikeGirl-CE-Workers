@@ -293,6 +293,42 @@ class AdminUiContractTest(unittest.TestCase):
         self.assertIn("const refreshLoverMarkerAvatars", MAP_SOURCE)
         self.assertIn("refreshLoverMarkerAvatars();", MAP_SOURCE)
 
+    def test_admin_topbar_has_glass_back_and_refresh_buttons(self):
+        # 后台顶部左上角提供后退 / 刷新：圆形磨砂玻璃按钮，和主站悬浮按钮同一套语言。
+        self.assertIn('id="adminBackButton"', INDEX_SOURCE)
+        self.assertIn('id="adminRefreshButton"', INDEX_SOURCE)
+        self.assertIn("topbar-nav__btn", INDEX_SOURCE)
+        self.assertIn("$('adminBackButton').addEventListener('click'", SOURCE)
+        self.assertIn("$('adminRefreshButton').addEventListener('click'", SOURCE)
+        self.assertIn("window.location.reload()", SOURCE)
+        style = (ADMIN_DIR / "style.css").read_text(encoding="utf-8")
+        self.assertIn(".topbar-nav__btn{", style)
+        self.assertIn("backdrop-filter:saturate(180%) blur(16px)", style)
+        # 嵌在 App 里时顶部避让系统状态栏。
+        self.assertIn("var(--lg-statusbar-pad,env(safe-area-inset-top,0px))", style)
+        self.assertIn("viewport-fit=cover", INDEX_SOURCE)
+
+    def test_album_manager_rerenders_in_place_and_reports_cover(self):
+        # 设为封面后不能再整节重建（否则滚动回顶部、筛选重置为「所有相册」）。
+        self.assertIn("    function rerender() { render(); }", ALBUM_SOURCE)
+        self.assertNotIn("renderedSection", ALBUM_SOURCE)
+        self.assertIn("记得点击「保存到线上」生效。", ALBUM_SOURCE)
+        # 相册缩略图在 WebView 快速滚动时不能用 lazy，否则整屏空白。
+        self.assertIn("image.loading = 'eager';", ALBUM_SOURCE)
+        self.assertIn("image.decoding = 'async';", ALBUM_SOURCE)
+        self.assertNotIn("image.loading = 'lazy';", ALBUM_SOURCE)
+        self.assertIn("content-visibility:auto", ROLE_CSS)
+        # 搜索框占位补日期格式示例。
+        self.assertIn("搜索照片说明或日期（例如 2026-12-06）", ALBUM_SOURCE)
+
+    def test_admin_replaces_native_beforeunload_with_draft_autosave(self):
+        # 原生「系统可能不会保存您所做的更改」确认框无法定制样式，改为草稿自动保存 + 自绘确认。
+        self.assertNotIn("event.returnValue = '';", SOURCE)
+        self.assertIn("window.sessionStorage.setItem(DRAFT_KEY", SOURCE)
+        self.assertIn("function readDraft()", SOURCE)
+        self.assertIn("function confirmLeave(message)", SOURCE)
+        self.assertIn("还有未保存的更改", SOURCE)
+
     def test_events_expose_a_single_image_field(self):
         # 活动清单里 imgurl 是历史多图字段，后台不再重复显示第二个「图片地址」。
         self.assertIn("if (path[0] === 'events' && path.length === 2 && key === 'imgurl') return;", SOURCE)

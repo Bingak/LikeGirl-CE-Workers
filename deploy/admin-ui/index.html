@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>内容管理工作台</title>
   <link rel="stylesheet" href="/admin/style.css">
@@ -27,6 +27,7 @@
 <body>
   <div class="app-shell">
     <header class="topbar">
+      <div class="topbar-nav"><button id="adminBackButton" class="topbar-nav__btn" type="button" aria-label="返回上一页" title="返回"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.6 5.4C11.3 8.2 8.1 10 5.5 12.1c2.7 2 5.9 3.9 10.2 6.5"/></svg></button><button id="adminRefreshButton" class="topbar-nav__btn" type="button" aria-label="刷新页面" title="刷新"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.6 5.9"/><path d="M20 5.5V11h-5.5"/></svg></button></div>
       <a class="brand" href="/admin/" aria-label="管理首页"><span class="brand-mark">L</span><span>LikeGirl <span class="brand-muted">/ 管理工作台</span></span></a>
       <div class="top-actions"><button id="mobileNavToggle" class="button button-quiet mobile-nav-toggle" type="button" aria-expanded="false" aria-controls="sectionNav" aria-label="展开栏目"><span class="toggle-icon" aria-hidden="true">☰</span><span>栏目</span></button><span id="roleBadge" class="role-badge" hidden></span><button id="settingsButton" class="button button-quiet settings-button" type="button" aria-haspopup="dialog" aria-controls="settingsDialog" aria-label="打开设置"><span aria-hidden="true">⚙</span><span class="settings-label">设置</span></button><button id="logoutButton" class="button button-quiet" type="button" hidden>退出登录</button></div>
     </header>

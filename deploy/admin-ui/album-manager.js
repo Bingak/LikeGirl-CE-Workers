@@ -164,7 +164,7 @@
     var searchWrap = el('div', 'album-manager__search-wrap');
     var search = el('input', 'album-manager__search');
     search.type = 'search';
-    search.placeholder = '搜索照片说明或日期';
+    search.placeholder = '搜索照片说明或日期（例如 2026-12-06）';
     search.setAttribute('aria-label', search.placeholder);
     var clearSearch = el('button', 'album-manager__search-clear', '×');
     clearSearch.type = 'button';
@@ -196,7 +196,8 @@
     function albums() { return typeof api.getAlbums === 'function' ? api.getAlbums() : (options.albums || []); }
     function photos() { return typeof api.getPhotos === 'function' ? api.getPhotos() : (options.photos || []); }
     function dirty() { if (typeof options.setDirty === 'function') options.setDirty(true); }
-    function rerender() { if (typeof options.render === 'function') options.render(); }
+    // 就地重绘：不再触发 app.js 的整节重建，避免「设为封面后跳回顶部、筛选重置为所有相册」。
+    function rerender() { render(); }
     var uploadHosts = Object.create(null);
     var searchTimer = null;
     var page = 0;
@@ -447,6 +448,7 @@
       if (!owner) { allStatus.textContent = '所选照片没有有效相册归属。'; return; }
       owner.cover = String(first.photo_thumb || first.photo_url || '');
       dirty(); rerender();
+      allStatus.textContent = '已把该照片设为「' + (albumTitle(owner) || '未命名相册') + '」的封面，记得点击「保存到线上」生效。';
     }
 
     function tile(photo, photoIndex, album, status) {
@@ -463,7 +465,9 @@
         var image = el('img');
         image.src = thumbUrl;
         image.alt = String(photo.photo_text || ('照片 ' + (photoIndex + 1)));
-        image.loading = 'lazy';
+        // 后台相册页在 WebView 里滚动很快，lazy 解码跟不上会出现整屏空白，改为立即解码。
+        image.loading = 'eager';
+        image.decoding = 'async';
         visual.appendChild(image);
       } else {
         visual.appendChild(el('span', 'album-manager__tile-placeholder', '▧'));
@@ -558,6 +562,8 @@
       album.cover = String(chosen[0].photo_thumb || chosen[0].photo_url || '');
       dirty();
       rerender();
+      setStatus(details, '已把第 ' + (photosForAlbum(album, albums().indexOf(album), albums(), photos())
+        .indexOf(chosen[0]) + 1) + ' 张照片设为相册封面，记得点击「保存到线上」生效。');
     }
 
     /* 高德关键词搜索 → 弹窗选点 → 写入相册坐标；新建/编辑/单独设置位置共用。 */

@@ -135,6 +135,7 @@
   if (!adminSearchDate) throw new Error('Admin search/date helpers failed to load.');
   function setDirty(dirty) {
     state.dirty = dirty;
+    if (dirty && typeof persistDraft === 'function') persistDraft();
     if (dirty) window.__LG_ADMIN_UNSAVED = true;
     else if (!state.pending) window.__LG_ADMIN_UNSAVED = false;
     $('dirtyBadge').hidden = !dirty;
@@ -1428,7 +1429,16 @@
     }
   }
 
+  /* 重建编辑器时保持滚动位置，避免保存/局部重建后页面跳回顶部。 */
+  var renderedSection = null;
   function renderSection(sectionKey) {
+    var same = renderedSection === sectionKey;
+    var y = same ? (window.scrollY || window.pageYOffset || 0) : 0;
+    renderedSection = sectionKey;
+    renderSectionBody(sectionKey);
+    if (same && y > 0 && Math.abs((window.scrollY || 0) - y) > 1) window.scrollTo(0, y);
+  }
+  function renderSectionBody(sectionKey) {
     if (sectionKey === 'events' && Array.isArray(state.content.events)) {
       state.content.events = state.content.events.map(function (item) {
         if (!isRecord(item)) return item;
@@ -1639,7 +1649,15 @@
     $('sectionCount').textContent = String(sections.length);
     $('shaLabel').textContent = state.sha ? '版本 ' + state.sha.slice(0, 10) : '';
     $('documentStatus').innerHTML = '<span class="status-dot"></span> 文档已加载';
-    state.active = sections[0][0]; setDirty(false); renderNav(); renderSection(state.active);
+    state.active = sections[0][0]; setDirty(false);
+    var draft = readDraft();
+    if (draft && draft.content && typeof draft.content === 'object' && (!draft.sha || draft.sha === state.sha)) {
+      state.content = draft.content;
+      if (draft.active) state.active = draft.active;
+      setDirty(true);
+      showMessage($('editorMessage'), '已恢复上次未保存的草稿，请确认后保存。', 'info');
+    }
+    renderNav(); renderSection(state.active);
   }
   function showLoading(text) {
     var overlay = $('loadingOverlay');
@@ -1854,7 +1872,7 @@
   }
   function discardDraft() {
     if (!state.original) return;
-    state.content = JSON.parse(JSON.stringify(state.original)); setDirty(false); renderNav(); renderSection(state.active);
+    state.content = JSON.parse(JSON.stringify(state.original)); setDirty(false); clearDraft(); renderNav(); renderSection(state.active);
     showMessage($('editorMessage'), '已放弃草稿。', 'success');
   }
   /* 拍摄日期允许留空，留空时按「默认今天」落库，避免前台显示空白日期。 */
@@ -1915,6 +1933,7 @@
         $('shaLabel').textContent = state.sha ? '版本 ' + state.sha.slice(0, 10) : '';
         $('documentStatus').innerHTML = '<span class="status-dot"></span> 已保存到 D1 实时内容' + (data.githubSynced ? '，GitHub 已同步' : '，GitHub 同步待处理');
         setDirty(false);
+        clearDraft();
         var commit = data.commitSha ? ' (' + data.commitSha.slice(0, 10) + ')' : '';
         showMessage($('editorMessage'), '内容已保存到 D1，公开 API 将立即读取；' + (data.githubSynced ? 'GitHub 已同步' : 'GitHub 同步未确认，静态页面资源仍由 Workers Builds 更新') + commit + '。', 'success');
       })
@@ -1932,7 +1951,7 @@
   }
   function logout() {
     request('/api/admin/logout', { method: 'POST', body: '{}' }).catch(function () {}).then(function () {
-      state.content = null; state.original = null; state.sha = null; state.active = null; setDirty(false);
+      state.content = null; state.original = null; state.sha = null; state.active = null; setDirty(false); clearDraft();
       $('editorView').hidden = true;
       $('settingsButton').hidden = true;
       $('mobileNavToggle').hidden = true;
@@ -1957,10 +1976,45 @@
     $('captchaStatus').textContent = '无法显示验证码，请点击刷新重试。';
     syncLoginControls();
   });
-  window.addEventListener('beforeunload', function (event) {
-    if (!window.__LG_ADMIN_UNSAVED) return;
-    event.preventDefault();
-    event.returnValue = '';
+  /* 未保存草稿自动存到 sessionStorage：既能防止误关丢失，也不必再弹浏览器原生的
+   * 「系统可能不会保存您所做的更改」确认框（该框无法定制样式）。 */
+  var DRAFT_KEY = 'lg_admin_draft';
+  function persistDraft() {
+    try {
+      // 只在有未保存更改时写入；清理由 clearDraft() 显式执行，避免登录加载时误删草稿。
+      if (!state.dirty || !state.content) return;
+      window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ sha: state.sha, active: state.active, content: state.content }));
+    } catch (_) { /* 隐私模式等场景忽略 */ }
+  }
+  function readDraft() {
+    try {
+      var raw = window.sessionStorage.getItem(DRAFT_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      return parsed && parsed.content ? parsed : null;
+    } catch (_) { return null; }
+  }
+  function clearDraft() { try { window.sessionStorage.removeItem(DRAFT_KEY); } catch (_) {} }
+  window.addEventListener('pagehide', persistDraft);
+  function confirmLeave(message) {
+    if (!state.dirty) return Promise.resolve(true);
+    if (window.LGModal && typeof window.LGModal.confirm === 'function') {
+      return window.LGModal.confirm({ title: '还有未保存的更改', description: message || '离开后这些修改会丢失，是否继续？', confirmText: '仍然离开', cancelText: '留在此页' });
+    }
+    return Promise.resolve(true);
+  }
+  $('adminBackButton').addEventListener('click', function () {
+    confirmLeave('返回上一页后，这些修改会保留在本标签页的草稿里，但不会自动保存。').then(function (ok) {
+      if (!ok) return;
+      persistDraft();
+      if (window.history.length > 1) window.history.back();
+      else window.location.href = '/admin/';
+    });
+  });
+  $('adminRefreshButton').addEventListener('click', function () {
+    confirmLeave('刷新后未保存的修改会丢失（草稿会尽量保留）。').then(function (ok) {
+      if (ok) window.location.reload();
+    });
   });
   $('saveButton').addEventListener('click', save);
   $('resetButton').addEventListener('click', discardDraft);
