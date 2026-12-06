@@ -5,11 +5,11 @@
     "date": "2026-12-06",
     "description": "",
     "cover": "https://img.lonelybing.top/file/Love/XiangCe/1796559696354_1000033965.webp",
-    "location": "",
-    "city": "",
+    "location": "南阳站(进站口)",
+    "city": "南阳市",
     "coords": [
-      null,
-      null
+      112.512193,
+      32.99855
     ],
     "author": "Yoren"
   },
