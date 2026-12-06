@@ -12,14 +12,18 @@ test('visitor weather uses edge geo and accepts browser coordinates', async () =
   try {
     const edge = await weatherPayload({}, new URLSearchParams('slot=visitor'), null, {latitude:'48',longitude:'2',city:'Paris',region:'Ile-de-France',country:'FR'});
     assert.equal(edge.code, 200);
-    assert.equal(edge.data.city, 'Paris');
+    assert.equal(edge.data.city, 'Paris'); // unknown cities keep their original name
+
+    const domestic = await weatherPayload({}, new URLSearchParams('slot=visitor'), null, {latitude:'36.6256',longitude:'114.5391',city:'Handan',country:'CN'});
+    assert.equal(domestic.code, 200);
+    assert.equal(domestic.data.city, '邯郸市'); // pinyin edge geo becomes Chinese
     assert.equal(edge.data.temp, 18);
     assert.match(urls[0], /longitude=2&latitude=48/);
 
     const browser = await weatherPayload({}, new URLSearchParams('slot=visitor&lat=36.6256&lng=114.5391&city=河北-邯郸'), null, null);
     assert.equal(browser.code, 200);
     assert.equal(browser.data.city, '河北-邯郸');
-    assert.match(urls[1], /longitude=114\.5391&latitude=36\.6256/);
+    assert.match(urls[2], /longitude=114\.5391&latitude=36\.6256/);
   } finally { globalThis.fetch = originalFetch; }
 });
 

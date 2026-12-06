@@ -28,6 +28,12 @@ function makeDom(selectors) {
       replaceChildren(...children) { this.children = children; }, appendChild(child) { this.children.push(child); },
       querySelector(selector) { return element(selector); },
       querySelectorAll() { return []; },
+      set textContent(value) { this._text = value; },
+      get textContent() {
+        // 走 .lg-msg-shortcode 占位/文本节点的子节点，兼容 OwO 短码渐近渲染。
+        var parts = (this.children || []).map(child => child.textContent != null ? child.textContent : String(child));
+        return this._text != null ? this._text : parts.join('');
+      },
       getAttribute(name) { return this._attributes && this._attributes[name] || ''; },
       addEventListener() {}, removeEventListener() {},
       setAttribute() {}, removeAttribute() {}, set hidden(value) { this._hidden = value; },
@@ -52,7 +58,8 @@ function makeDom(selectors) {
       return selectors.includes(selector) ? element(selector) : null;
     },
     querySelectorAll() { return []; },
-    createElement(tag) { return { tag, children: [], appendChild(child) { this.children.push(child); }, setAttribute() {}, removeAttribute() {}, set textContent(value) { this._text = value; }, get textContent() { return this._text || ''; } }; },
+    createElement(tag) { return { tag, children: [], appendChild(child) { this.children.push(child); }, setAttribute() {}, removeAttribute() {}, set textContent(value) { this._text = value; }, get textContent() { return this._text != null ? this._text : this.children.map(c => c.textContent != null ? c.textContent : String(c)).join(''); } }; },
+    createTextNode(value) { return { textContent: String(value) }; },
     createDocumentFragment() { return { children: [], appendChild(child) { this.children.push(child); }, get childNodes() { return this.children; } }; },
     addEventListener(name, callback) { if (name === 'DOMContentLoaded') ready = callback; },
     dispatchEvent() {},
@@ -196,10 +203,16 @@ test('homepage message cards hydrate from live Durable Object message-list data'
   vm.runInNewContext(source, { window, document: dom.document, URL, console });
   dom.runReady();
   const hydrated = await window.LGSiteContent.ready;
-  assert.equal(fetchUrls.length, 2, 'fetches the published content and DO-backed public message list');
+  // 三次请求：站点内容、DO 留言列表、OwO 表情表（loadShortcodes 用 window.fetch）。
+  assert.equal(fetchUrls.length, 3, 'fetches content, the DO-backed public message list, and the emoji map');
   assert.ok(fetchUrls.some(url => url.includes('/services/message-list.php')));
+  assert.ok(fetchUrls.some(url => url.includes('emoji.json')));
   assert.equal(track.children.length, 1);
-  assert.equal(track.children[0].children.at(-1).textContent, 'live visitor note');
+  // 正文在 .lgnewui-home-message-content 子节点里（卡片后面还有 divider/footer）。
+  const card = track.children[0];
+  const bodyNode = card.children.find(c => String(c.className || '').includes('lgnewui-home-message-content'));
+  assert.ok(bodyNode, 'card renders a message content node');
+  assert.equal(bodyNode.textContent, 'live visitor note');
   assert.equal(hydrated.stats.messages.total, 1);
   assert.equal(refreshed, 1);
   assert.deepEqual(Array.from(event.detail), [liveMessage]);

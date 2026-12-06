@@ -1,5 +1,6 @@
 // Public weather reads only published couple coordinates or Cloudflare's coarse
 // request geo. Visitor coordinates are never persisted or sent to another API.
+import { chineseCityName } from './city-name.js';
 const labels = [[0,'晴','100'],[1,'晴间多云','101'],[2,'多云','102'],[3,'阴','104'],[45,'雾','501'],[48,'雾','501'],[51,'毛毛雨','303'],[53,'毛毛雨','303'],[55,'毛毛雨','303'],[61,'小雨','305'],[63,'中雨','306'],[65,'大雨','307'],[71,'小雪','400'],[73,'中雪','401'],[75,'大雪','402'],[80,'阵雨','300'],[81,'阵雨','300'],[82,'强阵雨','301'],[95,'雷雨','302']];
 const weatherCodes = new Map(labels.map(([n, label, icon]) => [n, {desc: label, icon}]));
 const winds = ['北','东北','东','东南','南','西南','西','西北'];
@@ -26,7 +27,8 @@ export async function weatherPayload(location, query, cache, cf = null, extra = 
       return {code: 204, msg: '当前网络未提供位置天气', data: null};
     }
     points = hasClient ? [clientLon, clientLat] : [edgeLon, edgeLat];
-    city = (query.get('city') || (hasClient ? '' : (cf?.city || cf?.region)) || cf?.country || '当前位置').trim();
+    // Edge geo returns pinyin ("Handan"); show Chinese in the Chinese UI.
+    city = chineseCityName((query.get('city') || (hasClient ? '' : (cf?.city || cf?.region)) || cf?.country || '当前位置').trim());
   } else {
     const role = slot === '2' || slot === 'girl' ? 'girl' : 'boy';
     person = location?.[role];

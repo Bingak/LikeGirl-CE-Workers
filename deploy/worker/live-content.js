@@ -1,5 +1,6 @@
 import { normalizeContent } from './content-schema.js';
 import { readContent } from './content-store.js';
+import { chineseCityName } from './city-name.js';
 
 const CONTRACT_FIELDS = ['site','location','status','moments','albums','photos','messages','events','milestones','commentSettings','timeline','articles','loveDays'];
 const SITE_FIELDS = new Set(['title','name','subtitle','description','keywords','url','domain','logo','favicon','avatar','boy','girl','loveStart','love_start','anniversary','theme','background','copyright','Copyright','card1','card2','card3','deci1','deci2','deci3','icp','beian','startTime','start_time','startTimeStr','language','author','version','siteStartTime','startDate']);
@@ -61,6 +62,9 @@ function message(row) {
   if (msg.isAnon || msg.is_anon) { msg.name='匿名'; msg.avatar=''; }
   msg.name ??= ''; msg.avatar ??= ''; msg.timeStr ??= msg.time_str ?? ''; msg.timestamp ??= 0; msg.like_count ??= 0;
   msg.isAnon ??= !!msg.is_anon; msg.parent_id ??= null; msg.reply_to_id ??= null; msg.badge ??= {type:'',level:0,label:''}; msg.replyCount ??= 0;
+  // Old records may carry pinyin cities from Cloudflare edge geo ("Handan").
+  // Normalize on read so the message board and homepage cards show Chinese.
+  if (msg.city) msg.city = chineseCityName(msg.city);
   const out = sanitize(msg); out.textHtml = escapeHtml(String(out.text)).replace(/\r?\n/g,'<br>'); return out;
 }
 function locationProjection(content) {

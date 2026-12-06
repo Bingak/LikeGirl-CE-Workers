@@ -1,5 +1,6 @@
 import { API_DATA } from './src/api-data.generated.js';
 import { notifyMessageReply, notifyNewComment } from './notify.js';
+import { chineseCityName } from './city-name.js';
 
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
@@ -167,7 +168,9 @@ export async function handleMessageSubmit(request, env) {
   const ipLongitude = Number.isFinite(cfLng) && cfLng >= -180 && cfLng <= 180 ? cfLng : null;
   const latitude = hasClientCoords ? clientLat : ipLatitude;
   const longitude = hasClientCoords ? clientLng : ipLongitude;
-  const city = text(form.get('city') || cf.city || '', CITY_LIMIT);
+  // Edge geo returns pinyin ("Handan"); store the Chinese city name so the
+  // message card chips and weather read Chinese regardless of visitor origin.
+  const city = chineseCityName(text(form.get('city') || cf.city || '', CITY_LIMIT));
   const weather = text(form.get('weather') || '', WEATHER_LIMIT);
   const weatherIcon = text(form.get('weather_icon') || '', 32);
   const ua = text(request.headers.get('User-Agent') || '', 160);
@@ -309,7 +312,7 @@ export class Messages {
     if (request.method === 'GET' && url.pathname === '/list') {
       const items = this.sql.exec('SELECT id, parent_id, name, qq, text, city, weather, weather_icon, latitude, longitude, user_agent, created_at, pending, hidden FROM messages WHERE hidden=0 ORDER BY created_at DESC LIMIT ?', MAX_ROWS).toArray().map((row) => ({
         id: row.id, parent_id: row.parent_id || null, reply_to_id: null, name: row.name, qq: row.qq,
-        text: row.text, city: row.city || '', weather: row.weather || '', weather_icon: row.weather_icon || '', lat: row.latitude, lng: row.longitude,
+        text: row.text, city: chineseCityName(row.city || ''), weather: row.weather || '', weather_icon: row.weather_icon || '', lat: row.latitude, lng: row.longitude,
         os: describeUserAgent(row.user_agent).os, browser: describeUserAgent(row.user_agent).browser,
         timestamp: row.created_at, timeStr: new Date(row.created_at).toISOString(), like_count: 0,
         isAnon: row.qq === 'anon', avatar: row.avatar || '', pending: !!row.pending, badge: { type: 'visitor', level: 1, label: '访客' }, replyCount: 0,

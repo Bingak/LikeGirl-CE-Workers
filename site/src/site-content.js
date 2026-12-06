@@ -1037,7 +1037,7 @@
     function loadShortcodes() {
         if (shortcodeMap || shortcodeLoading) return shortcodeLoading;
         var url = new URL(shortcodePrefix() + 'emoji.json', base);
-        shortcodeLoading = fetch(url.href, { credentials: 'same-origin' })
+        shortcodeLoading = window.fetch(url.href, { credentials: 'same-origin' })
             .then(function (response) { return response.ok ? response.json() : null; })
             .then(function (data) {
                 var map = Object.create(null), count = 0;

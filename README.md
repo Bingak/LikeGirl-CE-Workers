@@ -17,7 +17,7 @@
 - `deploy/worker/`：Cloudflare Worker 入口与路由逻辑；`wrangler.jsonc` 在仓库根目录。
 - `deploy/admin-ui/`：后台管理界面静态资源，构建时复制到 `/admin/`。
 - `scripts/`：构建、校验与测试脚本（仅保留发布所需脚本）。
-- `docs/`：发布说明、后台使用说明、修复记录与历史缺陷清单。
+- `docs/`：后台使用说明与常用代码片段；历史修复记录、缺陷清单已归档到 `Old/docs/`。
 - `Old/`：仅供本机存档的历史文件，已加入忽略规则，不会上传 GitHub。
 
 ## 构建与本地预览

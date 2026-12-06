@@ -13,6 +13,7 @@
 import { API_DATA, ASSET_INDEX } from "./src/api-data.generated.js";
 import { liveData, mergeLiveMessages } from "./live-content.js";
 import { handleGitAdmin } from "./git-admin.js";
+import { chineseCityName } from "./city-name.js";
 import { handleMediaUpload } from "./media.js";
 import { renderArticlePage } from "./article-pages.js";
 import { weatherPayload } from "./weather.js";
@@ -224,7 +225,7 @@ function apiPost(path, params, bodyText, cf = null, data = API_DATA) {
     if (act === "geo") {
       const edge = cf || {};
       const lat = coordinate(edge.latitude), lng = coordinate(edge.longitude);
-      const city = edge.city || edge.region || edge.country || '';
+      const city = chineseCityName(edge.city || edge.region || edge.country || '');
       if (Number.isFinite(lat) && Number.isFinite(lng) && city) {
         return jsonResponse({ Status: true, city, lat, lng, source: 'edge' });
       }
