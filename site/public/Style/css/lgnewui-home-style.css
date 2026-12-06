@@ -1903,6 +1903,22 @@ a.lgnewui-review-card:visited {
     cursor: grabbing;
 }
 
+/* 只有一条留言时不需要滚动：去掉拖拽手势与两侧渐隐遮罩，卡片居中静态展示。 */
+.lgnewui-home .lgnewui-home-message-container.is-static {
+    cursor: default;
+    -webkit-mask: none;
+    mask: none;
+}
+
+.lgnewui-home .lgnewui-home-message-container.is-static:active {
+    cursor: default;
+}
+
+.lgnewui-home .lgnewui-home-message-container.is-static .lgnewui-home-message-track {
+    width: 100%;
+    justify-content: center;
+}
+
 .lgnewui-home .lgnewui-home-message-track {
     display: flex;
     gap: 24px;

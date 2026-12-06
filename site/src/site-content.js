@@ -991,6 +991,78 @@
         mapConfig.nextAnniversary = { title: entries[0].title, date: entries[0].date, daysLeft: entries[0].daysLeft };
     }
 
+    // 留言正文里的 OwO 短码（:@(看热闹)）要渲染成表情图，表情表整页只拉一次。
+    var shortcodeMap = null, shortcodeLoading = null;
+    var shortcodePattern = /:@\([^)]+\)|::\([^)]+\)/g;
+    function shortcodePrefix() {
+        return String(config.owoBase || 'OwO').replace(/\/?$/, '/');
+    }
+    function shortcodeImageUrl(icon) {
+        // emoji.json 里的 icon 是相对 OwO/images 的路径，例如 emoji/aru/xxx_2x.png。
+        return shortcodePrefix() + 'images/' + String(icon).replace(/^\/+/, '');
+    }
+    function loadShortcodes() {
+        if (shortcodeMap || shortcodeLoading) return shortcodeLoading;
+        var url = new URL(shortcodePrefix() + 'emoji.json', base);
+        shortcodeLoading = fetch(url.href, { credentials: 'same-origin' })
+            .then(function (response) { return response.ok ? response.json() : null; })
+            .then(function (data) {
+                var map = Object.create(null), count = 0;
+                Object.keys(data || {}).forEach(function (key) {
+                    var group = data[key];
+                    var entries = group && Array.isArray(group.container) ? group.container : [];
+                    entries.forEach(function (item) {
+                        if (item && item.data && item.icon) { map[item.data] = shortcodeImageUrl(item.icon); count += 1; }
+                    });
+                });
+                shortcodeMap = map;
+                // 表情表晚到时，把已经落成纯文本的短码就地升级成图片。
+                all('.lg-msg-shortcode').forEach(function (node) {
+                    var image = map[node.getAttribute('data-shortcode') || ''];
+                    if (!image || !node.parentNode) return;
+                    var img = document.createElement('img');
+                    img.className = 'emoji';
+                    img.src = image;
+                    img.loading = 'lazy';
+                    img.alt = node.getAttribute('data-shortcode') || '';
+                    img.setAttribute('data-emoji', img.alt);
+                    node.parentNode.replaceChild(img, node);
+                });
+                return count ? map : null;
+            })
+            .catch(function () { return null; });
+        return shortcodeLoading;
+    }
+    function shortcodeImage(code) {
+        var img = document.createElement('img');
+        img.className = 'emoji';
+        img.src = shortcodeMap[code];
+        img.loading = 'lazy';
+        img.alt = code;
+        img.setAttribute('data-emoji', code);
+        return img;
+    }
+    function messageText(parent, value) {
+        var source = text(value), last = 0, match;
+        shortcodePattern.lastIndex = 0;
+        while ((match = shortcodePattern.exec(source)) !== null) {
+            if (match.index > last) parent.appendChild(document.createTextNode(source.slice(last, match.index)));
+            if (shortcodeMap && shortcodeMap[match[0]]) {
+                parent.appendChild(shortcodeImage(match[0]));
+            } else {
+                // 表情表还没到：先留占位，加载完成后原地替换成图片。
+                var raw = document.createElement('span');
+                raw.className = 'lg-msg-shortcode';
+                raw.setAttribute('data-shortcode', match[0]);
+                raw.textContent = match[0];
+                parent.appendChild(raw);
+            }
+            last = shortcodePattern.lastIndex;
+        }
+        if (last < source.length) parent.appendChild(document.createTextNode(source.slice(last)));
+        return parent;
+    }
+
     // 留言卡的徽章文案：后台只给 type/level，参考站还有「管理员 / N 级」两种展示。
     function badgeMeta(row) {
         var badge = row.badge || {};
@@ -1004,6 +1076,7 @@
         var track = q('.lgnewui-home-message-track');
         if (!track || !Array.isArray(messages)) return;
         track.replaceChildren();
+        loadShortcodes();
         if (!messages.length) {
             // 数据清空后仍保留留言模块：放一张引导卡片，滚动组件可正常克隆它。
             var empty = add(track, 'a', 'lgnewui-home-message-card lgnewui-home-message-card--empty');
@@ -1030,7 +1103,8 @@
             }
             var when = text(row.timeStr || row.time || row.date);
             if (when) add(info, 'span', 'lgnewui-home-message-post-time', when.replace('T', ' ').slice(0, 16));
-            var content = add(card, 'div', 'lgnewui-home-message-content', row.text);
+            var content = add(card, 'div', 'lgnewui-home-message-content');
+            messageText(content, row.text);
             content.title = text(row.text);
             add(card, 'div', 'lgnewui-home-message-divider');
             var chips = [

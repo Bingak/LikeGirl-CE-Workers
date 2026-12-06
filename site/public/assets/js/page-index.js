@@ -907,6 +907,7 @@
             this.shiftDistance = 0;
             this.animationFrameId = null;
             this._paused = false;
+            this._scrollable = false;
 
             // 用箭头函数绑定 this，避免每帧创建新函数
             this._animateBound = () => {
@@ -948,41 +949,53 @@
             // Keep event listeners/observers alive, but rebuild the original + cloned cards
             // from the freshly hydrated source instead of retaining stale detached nodes.
             this.originalCards = Array.from(this.track.children).filter(card => card.getAttribute('aria-hidden') !== 'true');
+            this._rebuild();
+            this._updatePaused();
+        }
+
+        // 只有一条留言时不该滚动：不克隆副本、不跑 RAF，卡片静态居中。
+        _rebuild() {
+            this._scrollable = this.originalCards.length > 1;
+            this.container.classList.toggle('is-static', !this._scrollable);
             this.track.replaceChildren(...this.originalCards);
             this.clonedCards = [];
-            this.originalCards.forEach(card => {
-                const clone = card.cloneNode(true);
-                clone.setAttribute('aria-hidden', 'true');
-                this.track.appendChild(clone);
-                this.clonedCards.push(clone);
-            });
+            if (this._scrollable) {
+                this.originalCards.forEach(card => {
+                    const clone = card.cloneNode(true);
+                    clone.setAttribute('aria-hidden', 'true');
+                    this.track.appendChild(clone);
+                    this.clonedCards.push(clone);
+                });
+            }
             this.progress = 0;
             this.track.style.transform = 'translate3d(0,0,0)';
-            if (this.originalCards.length > 0 && this.clonedCards.length > 0) {
-                this.shiftDistance = this.clonedCards[0].offsetLeft - this.originalCards[0].offsetLeft;
-            } else {
-                this.shiftDistance = 0;
+            this.shiftDistance = this.clonedCards.length
+                ? this.clonedCards[0].offsetLeft - this.originalCards[0].offsetLeft
+                : 0;
+            if (!this._scrollable && this.animationFrameId) {
+                cancelAnimationFrame(this.animationFrameId);
+                this.animationFrameId = null;
             }
         }
 
+        _start() {
+            if (!this._scrollable || this.animationFrameId) return;
+            this._paused = false;
+            this.animationFrameId = requestAnimationFrame(this._animateBound);
+        }
+
         _updatePaused() {
-            var shouldPause = document.hidden || !this._isInViewport;
+            var shouldPause = document.hidden || !this._isInViewport || !this._scrollable;
             if (shouldPause && !this._paused) {
                 this._paused = true;
                 if (this.animationFrameId) { cancelAnimationFrame(this.animationFrameId); this.animationFrameId = null; }
             } else if (!shouldPause && this._paused) {
-                this._paused = false;
-                this.animationFrameId = requestAnimationFrame(this._animateBound);
+                this._start();
             }
         }
 
         _init() {
-            this.originalCards.forEach(card => {
-                const clone = card.cloneNode(true);
-                clone.setAttribute('aria-hidden', 'true');
-                this.track.appendChild(clone);
-                this.clonedCards.push(clone);
-            });
+            this._rebuild();
 
             this.resizeObserver = new ResizeObserver(() => {
                 if (this.originalCards.length > 0 && this.clonedCards.length > 0) {
@@ -999,7 +1012,7 @@
             this._intersectionObserver.observe(this.container);
 
             this._bindEvents();
-            this.animationFrameId = requestAnimationFrame(this._animateBound);
+            this._start();
         }
 
         _bindEvents() {
