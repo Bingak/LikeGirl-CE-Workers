@@ -5,7 +5,7 @@ import stage_emoji_assets
 
 
 class SiteSnapshotTests(unittest.TestCase):
-    def test_clears_only_stale_content_containers_with_skeletons(self):
+    def test_keeps_server_rendered_cards_and_drops_leftover_skeletons(self):
         import tempfile
         from pathlib import Path
 
@@ -18,18 +18,38 @@ class SiteSnapshotTests(unittest.TestCase):
             ):
                 page = public_dir / filename
                 page.write_text(
-                    f'<html><head></head><body><header>keep</header><div {attr}="{value}"><div>stale</div></div></body></html>',
+                    f'<html><head></head><body><header>keep</header>'
+                    f'<div {attr}="{value}"><article>prerendered</article>'
+                    f'<div class="lg-site-content-skeleton" aria-hidden="true" style="height:7rem"></div>'
+                    f'</div></body></html>',
                     encoding="utf-8",
                 )
 
-            build_site.clear_public_snapshots(public_dir)
+            build_site.strip_public_skeletons(public_dir)
 
             for filename in ("albums.php", "lovelist.php", "articles.php"):
                 html = (public_dir / filename).read_text(encoding="utf-8")
-                self.assertIn("lg-site-content-skeleton", html)
-                self.assertNotIn("stale", html)
+                self.assertNotIn("lg-site-content-skeleton", html)
+                self.assertIn("<article>prerendered</article>", html)
                 self.assertIn("<header>keep</header>", html)
-                self.assertIn("@keyframes lg-content-shimmer", html)
+
+    def test_drops_shimmer_keyframes_with_the_last_skeleton(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            public_dir = Path(directory)
+            page = public_dir / "albums.php"
+            page.write_text(
+                '<html><head><style>@keyframes lg-content-shimmer{to{background-position:-200% 0}}</style></head>'
+                '<body><div class="lg-masonry-grid"><div class="lg-site-content-skeleton"></div></div></body></html>',
+                encoding="utf-8",
+            )
+            build_site.strip_public_skeletons(public_dir)
+            self.assertEqual(
+                page.read_text(encoding="utf-8"),
+                '<html><head></head><body><div class="lg-masonry-grid"></div></body></html>',
+            )
 
     def test_leaves_unmatched_public_pages_unchanged(self):
         import tempfile
@@ -39,7 +59,7 @@ class SiteSnapshotTests(unittest.TestCase):
             public_dir = Path(directory)
             page = public_dir / "albums.php"
             page.write_text("<html><body>no matching container</body></html>", encoding="utf-8")
-            build_site.clear_public_snapshots(public_dir)
+            build_site.strip_public_skeletons(public_dir)
             self.assertEqual(page.read_text(encoding="utf-8"), "<html><body>no matching container</body></html>")
 
 

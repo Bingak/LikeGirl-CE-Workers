@@ -101,47 +101,41 @@ def stamp_site_dates(public_dir: Path) -> None:
             page.write_text(new, encoding="utf-8")
 
 
-def clear_public_snapshots(public_dir: Path) -> None:
-    """Replace stale server-rendered content with a small loading skeleton.
+def strip_public_skeletons(public_dir: Path) -> None:
+    """Drop loading skeletons from the list pages.
 
-    The runtime API is the source of truth. Keeping captured cards in the HTML
-    makes users briefly see obsolete content (and can contradict live counts).
+    Earlier builds replaced the server-rendered cards of albums.php / lovelist.php
+    / articles.php with a shimmer block. That threw away the first screen of real
+    content: the runtime hydrator rebuilds the grid on load, so the skeleton only
+    made the page look empty until the API answered (and left pages blank when it
+    failed). The templates now ship their own cards, so any skeleton that survives
+    in a template is removed here instead of being injected.
     """
     targets = {
         "albums.php": [("class", "lg-masonry-grid")],
         "lovelist.php": [("id", "list_data")],
         "articles.php": [("id", "lgnewui-article-masonry")],
     }
-    skeleton = ('<div class="lg-site-content-skeleton" aria-hidden="true" '
-                'style="height:7rem;margin:1rem 0;border-radius:1rem;'
-                'background:linear-gradient(90deg,#f3f4f6 25%,#e9edf2 50%,#f3f4f6 75%);'
-                'background-size:200% 100%;animation:lg-content-shimmer 1.4s ease-in-out infinite"></div>')
-    for filename, containers in targets.items():
+    skeleton = re.compile(
+        r"<div\b(?=[^>]*\bclass=[\x27\x22][^\x27\x22]*\blg-site-content-skeleton\b)[^>]*>"
+        r"\s*</div>",
+        re.I,
+    )
+    for filename in targets:
         page = public_dir / filename
         if not page.is_file():
             continue
         html = page.read_text(encoding="utf-8")
-        for attr, value in containers:
-            pattern = re.compile(r"<div\b(?=[^>]*\b" + re.escape(attr) + r"=[\x27\x22]" + re.escape(value) + r"[\x27\x22])[^>]*>", re.I)
-            match = pattern.search(html)
-            if not match:
-                continue
-            # Find the matching closing div while respecting nested divs.
-            token = re.compile(r"</?div\b[^>]*>", re.I)
-            depth, end = 1, None
-            for tag in token.finditer(html, match.end()):
-                if tag.group(0).startswith('</'):
-                    depth -= 1
-                    if depth == 0:
-                        end = tag.start()
-                        break
-                elif not tag.group(0).rstrip().endswith('/>'):
-                    depth += 1
-            if end is not None:
-                html = html[:match.end()] + skeleton + html[end:]
-        if "@keyframes lg-content-shimmer" not in html and "lg-site-content-skeleton" in html:
-            html = html.replace("</head>", '<style>@keyframes lg-content-shimmer{to{background-position:-200% 0}}</style></head>', 1)
-        page.write_text(html, encoding="utf-8")
+        new = skeleton.sub("", html)
+        # 骨架独占容器时容器本身留着也没问题（hydrator 会整体替换），
+        # 但残留的 shimmer keyframes 没有用处，一并清掉。
+        if "lg-site-content-skeleton" not in new:
+            new = new.replace(
+                '<style>@keyframes lg-content-shimmer{to{background-position:-200% 0}}</style>',
+                "",
+            )
+        if new != html:
+            page.write_text(new, encoding="utf-8")
 
 
 def ensure_site_content_script(page: Path) -> None:
@@ -174,7 +168,8 @@ def ensure_engagement_client(public_dir: Path) -> None:
         shutil.copy2(source, target)
     if not target.is_file():
         return
-    targets = [public_dir / "index.php", public_dir / "index.html", public_dir / "articles.php", *public_dir.glob("album-detail*")]
+    targets = [public_dir / "index.php", public_dir / "index.html", public_dir / "articles.php",
+               public_dir / "albums.php", *public_dir.glob("album-detail*")]
     for page in targets:
         if not page.is_file():
             continue
@@ -319,7 +314,7 @@ def main() -> None:
     if WORK.exists():
         shutil.rmtree(WORK)
     shutil.copytree(SOURCE_PUBLIC, WORK)
-    clear_public_snapshots(WORK)
+    strip_public_skeletons(WORK)
 
     print("2/4 Loading site/serve.py URL rewriter ...")
     sys.path.insert(0, str(SITE))
