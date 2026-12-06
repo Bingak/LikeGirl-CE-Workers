@@ -1226,6 +1226,49 @@
         });
     }
 
+    // 首页四张统计小卡（点滴/留言/相册/轨迹）整卡可点，进入对应模块页。
+    var STAT_PAGES = { '点滴': 'articles.php', '留言': 'messages.php', '相册': 'albums.php', '轨迹': 'timeline.php' };
+    function bindStatCards() {
+        all('.lgnewui-stats-title[data-lg-tip]').forEach(function (title) {
+            var page = STAT_PAGES[title.getAttribute('data-lg-tip')];
+            var widget = page && title.closest('.lgnewui-widget');
+            // PJAX 换页会重建 DOM，用 dataset 标记避免重复挂监听。
+            if (!widget || widget.dataset.jumpPage) return;
+            widget.dataset.jumpPage = page;
+            widget.classList.add('lgnewui-widget--link');
+            widget.setAttribute('role', 'link');
+            widget.setAttribute('tabindex', '0');
+            widget.setAttribute('aria-label', text(title) + '，查看' + text(title) + '模块');
+            bindCardJump(widget, route(page));
+        });
+    }
+
+    // 「回忆相册」大卡整卡可点：跳到当前展示的那本相册（右上角按钮的地址实时读取，
+    // 点过切换按钮后会跟着换），没有相册时退回相册列表页。
+    function bindFeatureCard() {
+        var card = q('#moment-card');
+        if (!card || card.dataset.jumpPage) return;
+        card.dataset.jumpPage = '1';
+        card.classList.add('lgnewui-smart-card--link');
+        card.setAttribute('role', 'link');
+        card.setAttribute('tabindex', '0');
+        card.setAttribute('aria-label', '回忆相册，查看当前相册详情');
+        function target() {
+            var link = q('.lgnewui-smart-card__album-link', card);
+            return (link && link.href) || route('albums.php');
+        }
+        card.addEventListener('click', function (event) {
+            if (event.target.closest('a, button')) return;
+            window.location.href = target();
+        });
+        card.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            if (event.target.closest('a, button')) return;
+            event.preventDefault();
+            window.location.href = target();
+        });
+    }
+
     function statCards(data) {
         var stats = data.stats || {};
         var messageCount = stats.messages && (stats.messages.total ?? stats.messages);
@@ -1252,6 +1295,7 @@
         var events = rows(data.events).filter(function (row) { return text(row.id) !== ''; });
         identity(data);
         statCards(data);
+        bindStatCards(); bindFeatureCard();
         featureAlbum(data); albumPreview(albums); albumGrid(albums, data.photos); albumDetail(albums);
         eventPreviews(events); loveList(events); homepageChecklist(events);
         // Love Days are the single editor-managed anniversary collection. Legacy
@@ -1302,6 +1346,8 @@
     var api = window.LGSiteContent = { ready: null, refresh: refresh };
     function start() {
         api.ready = refresh();
+        // 数据请求失败时统计卡与大卡也要能点（它们的 DOM 是静态模板）。
+        bindStatCards(); bindFeatureCard();
         if (window.jQuery) window.jQuery(document).on('pjax:end.lgSiteContent', refresh);
         window.addEventListener('pageshow', function (event) { if (event.persisted) refresh(); });
     }

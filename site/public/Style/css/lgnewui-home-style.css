@@ -269,6 +269,16 @@ body {
     outline-offset: 3px;
 }
 
+/* 「回忆相册」大卡整卡可点（右上角按钮保持原样） */
+.lgnewui-home .lgnewui-smart-card--link {
+    cursor: pointer;
+}
+
+.lgnewui-home .lgnewui-smart-card--link:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.85);
+    outline-offset: 3px;
+}
+
 /* 页脚动物是纯装饰，任何情况下都不应拦截卡片点击 */
 #footer-animal,
 #footer-animal::before,
