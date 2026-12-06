@@ -36,3 +36,4 @@ lg-album-dom.tmp.html
 # Local debug/verification scratch (never commit)
 .dtmp-dbg/
 .dtmp-verify/
+.dtmp-*/
