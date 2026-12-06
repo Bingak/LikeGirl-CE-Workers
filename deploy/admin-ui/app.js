@@ -887,7 +887,9 @@
       cover: '',
       location: '',
       city: '',
-      coords: [null, null]
+      coords: [null, null],
+      // 相册作者：前台卡片头像旁显示的名字，留空时前台回落到站点属主。
+      author: String(opts.author || '')
     };
     state.content.albums.push(album);
     setDirty(true);

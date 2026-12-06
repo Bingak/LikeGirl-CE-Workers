@@ -61,10 +61,12 @@
     // 搜索结果是一条条 appendChild 出来的；早先这里每次都 stop() 并把 scrollTop 归零，
     // 导致列表稍长就永远停在顶部、滚轮刚滚一点又被拉回去。只中断动画，不动滚动位置。
     if (window.MutationObserver) new MutationObserver(function () { halt(); }).observe(element, { childList: true });
-    // 折叠/展开后容器尺寸变化，主动中断惯性动画，避免收起时继续滚动。
-    function refresh(target) { if (target && target.__lgMomentumScroll) target.__lgMomentumScroll.stop(); }
     element.__lgMomentumScroll = { stop: stop };
     return element;
   }
+  // 折叠/展开后容器尺寸变化，主动中断惯性动画，避免收起时继续滚动。
+  // 注意：refresh 必须挂在 IIFE 作用域，早先写在 attach() 内部，
+  // 导致下面这行赋值直接 ReferenceError，整个模块加载即失败。
+  function refresh(target) { if (target && target.__lgMomentumScroll) target.__lgMomentumScroll.stop(); }
   window.LGMomentumScroll = { attach: attach, refresh: refresh };
 })(window);
