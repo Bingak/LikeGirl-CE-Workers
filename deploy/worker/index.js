@@ -429,6 +429,12 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
+    // 全站强制 HTTPS：会话与访客标识的 Cookie 带 Secure 属性，
+    // 从 http:// 打开会被浏览器丢弃，导致后台登录失效与每次都算新访客，所以统一跳转到 https。
+    if (url.protocol === 'http:' && !/^(localhost|127\.0\.0\.1)$/i.test(url.hostname)) {
+      url.protocol = 'https:';
+      return Response.redirect(url.toString(), 301);
+    }
     const params = url.searchParams;
     if (path === '/services/message.php') {
       const response = await handleMessageSubmit(request, env);

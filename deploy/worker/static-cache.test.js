@@ -59,3 +59,14 @@ test("HEAD responses follow the same cache policy", async () => {
   });
   assert.equal(response.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
 });
+
+test("plain http requests are redirected to https", async () => {
+  const response = await worker.fetch(new Request("http://love.lonelybing.top/messages.php?page=2"), assetEnv("text/html"));
+  assert.equal(response.status, 301);
+  assert.equal(response.headers.get("Location"), "https://love.lonelybing.top/messages.php?page=2");
+});
+
+test("local development over http keeps working", async () => {
+  const response = await worker.fetch(new Request("http://127.0.0.1:8787/about.php"), assetEnv("text/html"));
+  assert.equal(response.status, 200);
+});
