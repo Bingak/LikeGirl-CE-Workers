@@ -1310,6 +1310,9 @@
             // 移动端「更多」面板
             HeaderMorePanel.init();
 
+            // App 外壳：状态栏避让 + 悬浮圆形按钮
+            AppShell.init();
+
             // 窗口调整时重新计算高度
             const debouncedAdjust = Utils.debounce(() => {
                 HeightManager.adjustAll();
@@ -1358,6 +1361,85 @@
             console.log('%cContact Me: 3439780232 | mail@kikiw.cn', 'color:#fff;background:#000;padding:8px 15px;border-radius:10px');
             console.log(`%cLG_NewUi ${version} | Powered by Ki`, 'color:#fff;background:linear-gradient(to right,hsl(206.57deg 100% 61.11%) 0%,hsl(57deg 100% 85.15%) 100%);padding:8px 15px;border-radius:15px');
             console.log('%cDependencies: APlayer | MetingJS | Plyr | PJAX | Masonry | QRCodeStyling | AOS | Fancybox', 'color:#fff;background:#475569;padding:8px 15px;border-radius:10px');
+        }
+    };
+
+    // ============================================
+    // App 外壳模式（嵌套 App 内）
+    // 顶部避让状态栏 + 左上角悬浮圆形磨砂按钮
+    // ============================================
+    const AppShell = {
+        _dock: null,
+
+        init() {
+            if (!this._detect()) {
+                document.documentElement.classList.remove('lg-app-mode');
+                return;
+            }
+            document.documentElement.classList.add('lg-app-mode');
+            this._mountDock();
+        },
+
+        _detect() {
+            try {
+                if (/[?&]lgapp=1(\b|&|$)/.test(window.location.search)) return true;
+                if (window.NativeBridge) return true;
+                const config = window.LG_CONFIG || {};
+                if (config.appShell) return true;
+                return /;\s*wv\)/i.test(navigator.userAgent || '');
+            } catch (error) {
+                return false;
+            }
+        },
+
+        _mountDock() {
+            if (this._dock && document.body.contains(this._dock)) return;
+            const old = document.getElementById('lgAppDock');
+            if (old && old.parentNode) old.parentNode.removeChild(old);
+
+            const dock = document.createElement('div');
+            dock.id = 'lgAppDock';
+            dock.className = 'lg-app-dock';
+            dock.setAttribute('role', 'group');
+            dock.setAttribute('aria-label', '页面导航');
+
+            dock.appendChild(this._button('back', '返回', this._backIcon(), () => this._goBack()));
+            dock.appendChild(this._button('refresh', '刷新', this._refreshIcon(), () => window.location.reload()));
+
+            document.body.appendChild(dock);
+            this._dock = dock;
+        },
+
+        _button(kind, label, iconMarkup, handler) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'lg-app-dock__btn lg-app-dock__btn--' + kind;
+            btn.title = label;
+            btn.setAttribute('aria-label', label);
+            btn.innerHTML = iconMarkup;
+            btn.addEventListener('click', (event) => {
+                event.preventDefault();
+                handler();
+            });
+            return btn;
+        },
+
+        _backIcon() {
+            // 手绘感的居中「<」：两条略带弧度的笔画，不是标准几何折角
+            return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.6 5.4C11.3 8.2 8.1 10 5.5 12.1c2.7 2 5.9 3.9 10.2 6.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        },
+
+        _refreshIcon() {
+            return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.2 12a6.3 6.3 0 1 1-2.1-4.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18.4 4.6v4.1h-4.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        },
+
+        _goBack() {
+            const base = (window.LG_CONFIG && window.LG_CONFIG.siteBase) || '';
+            if (window.history && window.history.length > 1) {
+                window.history.back();
+                return;
+            }
+            window.location.href = base + 'index.php';
         }
     };
 

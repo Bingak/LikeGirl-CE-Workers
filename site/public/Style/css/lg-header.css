@@ -1036,3 +1036,76 @@
         justify-content: flex-end !important;
     }
 }
+
+/* ============================================
+   App 外壳模式（嵌套 App 内）
+   顶部避让手机状态栏 + 左上角悬浮圆形磨砂按钮
+   ============================================ */
+
+html.lg-app-mode body {
+    padding-top: env(safe-area-inset-top, 0px);
+}
+
+html.lg-app-mode .header-wrap {
+    top: env(safe-area-inset-top, 0px);
+}
+
+html.lg-app-mode .lg-capsule-back {
+    display: none !important;
+}
+
+.lg-app-dock {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 4.5rem + 10px);
+    left: 12px;
+    z-index: 10001;
+    display: none;
+    gap: 10px;
+    align-items: center;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html.lg-app-mode .lg-app-dock {
+    display: flex;
+}
+
+.lg-app-dock__btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(255, 255, 255, 0.62);
+    background: rgba(255, 255, 255, 0.45);
+    backdrop-filter: saturate(180%) blur(18px);
+    -webkit-backdrop-filter: saturate(180%) blur(18px);
+    box-shadow: 0 6px 18px rgba(120, 96, 84, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    color: #4b4540;
+    cursor: pointer;
+    transition: transform 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.lg-app-dock__btn:active {
+    transform: scale(0.92);
+    background: rgba(255, 255, 255, 0.62);
+    box-shadow: 0 3px 10px rgba(120, 96, 84, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.lg-app-dock__btn svg {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
+
+.lg-app-dock__btn--refresh svg {
+    width: 18px;
+    height: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lg-app-dock__btn {
+        transition: none;
+    }
+}
