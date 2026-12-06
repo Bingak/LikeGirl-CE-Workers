@@ -111,7 +111,7 @@
 
     var head = el('div', 'batch-upload__head');
     head.appendChild(el('h2', null, '批量上传照片'));
-    head.appendChild(el('p', 'batch-upload__hint', '一次选择多张照片或视频，会按当前压缩率逐张压缩后上传，并自动归入所选相册。'));
+    head.appendChild(el('p', 'batch-upload__hint', '一次选择多张照片或视频，会按当前压缩率逐张压缩后上传，并自动归入所选相册。数值越大，画质越好，文件越大。'));
     panel.appendChild(head);
 
     var controls = el('div', 'batch-upload__controls');

@@ -491,7 +491,7 @@
     qualityRow.appendChild(label); qualityRow.appendChild(output); card.appendChild(qualityRow);
 
     var note = document.createElement('span'); note.className = 'media-folder-hint';
-    note.textContent = '图片统一转为 WebP（浏览器不支持时回退 JPG），动图与 SVG 保留原文件；视频在浏览器内以 WebM 重新编码。';
+    note.textContent = '数值越大，画质越好，文件越大。图片统一转为 WebP（浏览器不支持时回退 JPG），动图与 SVG 保留原文件；视频在浏览器内以 WebM 重新编码。';
     card.appendChild(note);
     return card;
   }
