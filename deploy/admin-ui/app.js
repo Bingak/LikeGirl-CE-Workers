@@ -2011,11 +2011,21 @@
       else window.location.href = '/admin/';
     });
   });
-  $('adminRefreshButton').addEventListener('click', function () {
-    confirmLeave('刷新后未保存的修改会丢失（草稿会尽量保留）。').then(function (ok) {
-      if (ok) window.location.reload();
+  // 顶部右侧的「回首页」是一个普通链接（与主站胶囊按钮同款房子图标），
+  // 离开前如果还有未保存的修改，用自绘确认框拦一下。
+  var homeButton = $('adminHomeButton');
+  if (homeButton) {
+    homeButton.addEventListener('click', function (event) {
+      if (!state.dirty) return;
+      event.preventDefault();
+      var href = homeButton.getAttribute('href') || '/index.php';
+      confirmLeave('回到网站首页后，未保存的修改会保留在草稿里，但不会自动保存。').then(function (ok) {
+        if (!ok) return;
+        persistDraft();
+        window.location.href = href;
+      });
     });
-  });
+  }
   $('saveButton').addEventListener('click', save);
   $('resetButton').addEventListener('click', discardDraft);
   $('logoutButton').addEventListener('click', logout);

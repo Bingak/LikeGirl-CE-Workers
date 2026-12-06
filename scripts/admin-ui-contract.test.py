@@ -296,13 +296,19 @@ class AdminUiContractTest(unittest.TestCase):
     def test_admin_topbar_has_glass_back_and_refresh_buttons(self):
         # 后台顶部左上角提供后退 / 刷新：圆形磨砂玻璃按钮，和主站悬浮按钮同一套语言。
         self.assertIn('id="adminBackButton"', INDEX_SOURCE)
-        self.assertIn('id="adminRefreshButton"', INDEX_SOURCE)
+        # 第二个按钮是「回到网站首页」：沿用主站胶囊按钮的房子图标，不再做整页刷新。
+        self.assertIn('id="adminHomeButton"', INDEX_SOURCE)
+        self.assertIn('class="topbar-nav__btn topbar-nav__btn--home"', INDEX_SOURCE)
+        self.assertIn('href="/index.php"', INDEX_SOURCE)
         self.assertIn("topbar-nav__btn", INDEX_SOURCE)
         self.assertIn("$('adminBackButton').addEventListener('click'", SOURCE)
-        self.assertIn("$('adminRefreshButton').addEventListener('click'", SOURCE)
-        self.assertIn("window.location.reload()", SOURCE)
+        self.assertIn("$('adminHomeButton')", SOURCE)
+        self.assertNotIn('id="adminRefreshButton"', INDEX_SOURCE)
+        self.assertNotIn("window.location.reload()", SOURCE)
+        self.assertIn('M3 10.2a2 2 0 0 1 .71-1.53l7-6', INDEX_SOURCE)
         style = (ADMIN_DIR / "style.css").read_text(encoding="utf-8")
         self.assertIn(".topbar-nav__btn{", style)
+        self.assertIn(".topbar-nav__btn--home{color:#c8705a}", style)
         self.assertIn("backdrop-filter:saturate(180%) blur(16px)", style)
         # 嵌在 App 里时顶部避让系统状态栏。
         self.assertIn("var(--lg-statusbar-pad,env(safe-area-inset-top,0px))", style)

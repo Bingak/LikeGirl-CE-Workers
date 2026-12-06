@@ -102,10 +102,14 @@ select.field-input option{padding:8px 10px}
 
 /* 顶部导航按钮（后退 / 刷新）：圆形磨砂玻璃，与主站悬浮按钮同一语言 */
 .topbar-nav{display:flex;align-items:center;gap:8px;margin-right:14px}
-.topbar-nav__btn{width:34px;height:34px;padding:0;display:grid;place-items:center;border-radius:50%;border:1px solid rgba(255,255,255,.72);background:rgba(255,255,255,.58);backdrop-filter:saturate(180%) blur(16px);-webkit-backdrop-filter:saturate(180%) blur(16px);box-shadow:0 4px 14px rgba(120,96,84,.14),inset 0 1px 0 rgba(255,255,255,.8);color:#4b4540;cursor:pointer;transition:transform .16s ease,background .16s ease}
+.topbar-nav__btn{width:34px;height:34px;padding:0;display:grid;place-items:center;border-radius:50%;border:1px solid rgba(255,255,255,.72);background:rgba(255,255,255,.58);backdrop-filter:saturate(180%) blur(16px);-webkit-backdrop-filter:saturate(180%) blur(16px);box-shadow:0 4px 14px rgba(120,96,84,.14),inset 0 1px 0 rgba(255,255,255,.8);color:#4b4540;cursor:pointer;text-decoration:none;flex:0 0 auto;transition:transform .16s ease,background .16s ease,color .16s ease}
 .topbar-nav__btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .topbar-nav__btn:hover{background:rgba(255,255,255,.82)}
 .topbar-nav__btn:active{transform:scale(.92)}
+/* 「回首页」与主站胶囊里的房子图标同一语言：暖粉描边 + 轻微填充 */
+.topbar-nav__btn--home{color:#c8705a}
+.topbar-nav__btn--home:hover{background:rgba(255,248,244,.92);color:#b25c47}
+.topbar-nav__btn--home svg{width:18px;height:18px;stroke-width:2}
 @media (max-width:640px){.topbar-nav{gap:6px;margin-right:10px}.topbar-nav__btn{width:30px;height:30px}.topbar-nav__btn svg{width:15px;height:15px}}
 /* 状态栏避让：嵌在 App 里时顶部不再压到系统状态栏。
    --lg-statusbar-pad 由 App 注入（Android WebView 里 env(safe-area-inset-top) 恒为 0）。 */
