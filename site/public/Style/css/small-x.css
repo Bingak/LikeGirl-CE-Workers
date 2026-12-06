@@ -506,7 +506,8 @@ div#homePage[data-Fullscreen] .bg-wrap.central.limg {
   width: 13px;
   height: 13px;
 }
-.avatarArea .lgewui-head-avatar-mood {
+.avatarArea .lgewui-head-avatar-mood,
+.avatarArea .lgewui-head-avatar-location {
   font-size: .6rem;
   padding: 0.1rem 0.4rem;
 }

@@ -3158,9 +3158,9 @@
                                 <div class="lgewui-head-avatar-divider"></div>
                             </div>
                             <div class="lgewui-head-avatar-bottom lgewui-head-avatar-anim-item">
-                                <div class="lgewui-head-avatar-mood">
-                                    <i data-lucide="message-circle"></i>
-                                    <em>状态未设置</em>
+                                <div class="lgewui-head-avatar-location">
+                                    <i data-lucide="map-pin"></i>
+                                    <em>位置未设置</em>
                                 </div>
                             </div>
                         </div>
@@ -3200,9 +3200,9 @@
                                 <div class="lgewui-head-avatar-divider"></div>
                             </div>
                             <div class="lgewui-head-avatar-bottom lgewui-head-avatar-anim-item">
-                                <div class="lgewui-head-avatar-mood">
-                                    <i data-lucide="message-circle"></i>
-                                    <em>状态未设置</em>
+                                <div class="lgewui-head-avatar-location">
+                                    <i data-lucide="map-pin"></i>
+                                    <em>位置未设置</em>
                                 </div>
                             </div>
                         </div>

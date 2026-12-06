@@ -1320,7 +1320,8 @@ div#homePage[data-Fullscreen] .list .item {
     opacity: 1;
 }
 
-.lgewui-head-avatar-mood {
+.lgewui-head-avatar-mood,
+.lgewui-head-avatar-location {
     display: flex;
     align-items: center;
     gap: 0.2rem;
@@ -1340,7 +1341,8 @@ div#homePage[data-Fullscreen] .list .item {
 
 /* .lgewui-head-avatar-mood.mood 是 display:flex，会盖掉 UA 的 [hidden]{display:none}，
    所以「没有状态」时必须显式隐藏，否则桌面端会一直挂着模板里的「状态未设置」。 */
-.lgewui-head-avatar-mood[hidden] {
+.lgewui-head-avatar-mood[hidden],
+.lgewui-head-avatar-location[hidden] {
     display: none !important;
 }
 
@@ -1389,7 +1391,8 @@ div#homePage[data-Fullscreen] .list .item {
         white-space: nowrap;
         max-width: 3.6rem;
     }
-    .lgewui-head-avatar-mood {
+    .lgewui-head-avatar-mood,
+    .lgewui-head-avatar-location {
         font-size: 0.55rem;
         padding: 0.05rem 0.3rem;
         gap: 0.1rem;
@@ -1397,13 +1400,15 @@ div#homePage[data-Fullscreen] .list .item {
         margin-top: 0.1rem;
         justify-content: center;
     }
-    .lgewui-head-avatar-mood .lucide {
+    .lgewui-head-avatar-mood .lucide,
+    .lgewui-head-avatar-location .lucide {
         width: 8px;
         height: 8px;
         flex: 0 0 auto;
     }
     /* 头像圆里空间就这么点，宁可让整颗胶囊被圆形裁掉一点，也不要出现「赶早…」这种省略号。 */
-    .lgewui-head-avatar-mood em {
+    .lgewui-head-avatar-mood em,
+    .lgewui-head-avatar-location em {
         max-width: none;
         overflow: visible;
         text-overflow: clip;
@@ -1422,7 +1427,8 @@ div#homePage[data-Fullscreen] .list .item {
     height: 14px;
     stroke-width: 2.5px;
 }
-.lgewui-head-avatar-mood .lucide {
+.lgewui-head-avatar-mood .lucide,
+.lgewui-head-avatar-location .lucide {
     width: 12px;
     height: 12px;
     stroke-width: 2.5px;

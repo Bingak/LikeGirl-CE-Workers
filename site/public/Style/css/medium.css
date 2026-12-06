@@ -148,11 +148,13 @@ img.lazy.img_img.col-lg-4.col-md-4.col-sm-4.col-sm-x-4 {
   width: 18px;
   height: 18px;
 }
-.avatarArea .lgewui-head-avatar-mood {
+.avatarArea .lgewui-head-avatar-mood,
+.avatarArea .lgewui-head-avatar-location {
   font-size: 0.8rem;
   padding: 0.18rem 0.55rem;
 }
-.avatarArea .lgewui-head-avatar-mood .lucide {
+.avatarArea .lgewui-head-avatar-mood .lucide,
+.avatarArea .lgewui-head-avatar-location .lucide {
   width: 13px;
   height: 13px;
 }

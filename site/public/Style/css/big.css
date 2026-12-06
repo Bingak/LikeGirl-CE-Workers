@@ -301,12 +301,14 @@ div#homePage[data-Fullscreen] .bg-wrap.central.limg {
   width: 20px;
   height: 20px;
 }
-.avatarArea .lgewui-head-avatar-mood {
+.avatarArea .lgewui-head-avatar-mood,
+.avatarArea .lgewui-head-avatar-location {
   font-size: 0.85rem;
   padding: 0.35rem 0.6rem;
   gap: 0.3rem;
 }
-.avatarArea .lgewui-head-avatar-mood .lucide {
+.avatarArea .lgewui-head-avatar-mood .lucide,
+.avatarArea .lgewui-head-avatar-location .lucide {
   width: 14px;
   height: 14px;
 }

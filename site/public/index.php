@@ -3158,9 +3158,9 @@
                                 <div class="lgewui-head-avatar-divider"></div>
                             </div>
                             <div class="lgewui-head-avatar-bottom lgewui-head-avatar-anim-item">
-                                <div class="lgewui-head-avatar-mood">
-                                    <i data-lucide="message-circle"></i>
-                                    <em>状态未设置</em>
+                                <div class="lgewui-head-avatar-location">
+                                    <i data-lucide="map-pin"></i>
+                                    <em>位置未设置</em>
                                 </div>
                             </div>
                         </div>
@@ -3200,9 +3200,9 @@
                                 <div class="lgewui-head-avatar-divider"></div>
                             </div>
                             <div class="lgewui-head-avatar-bottom lgewui-head-avatar-anim-item">
-                                <div class="lgewui-head-avatar-mood">
-                                    <i data-lucide="message-circle"></i>
-                                    <em>状态未设置</em>
+                                <div class="lgewui-head-avatar-location">
+                                    <i data-lucide="map-pin"></i>
+                                    <em>位置未设置</em>
                                 </div>
                             </div>
                         </div>
@@ -3922,8 +3922,7 @@
                     </div>
                 </div>
                                 <div class="lgnewui-mosaic-grid lgnewui-mosaic-count-0">
-                                            <div data-aos="fade-up" data-aos-delay="0">                        <a href="album-detail.php?code=1792673767191" class="lgnewui-mosaic-item">
-                            <img data-src="/uploads/me_bgCover.pn</div>
+                                </div>
             </section>
             
             <!-- 5. Messages (祝福留言) -->

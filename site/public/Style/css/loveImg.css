@@ -240,6 +240,14 @@
     transform: translateY(0);
 }
 
+/* 触屏设备没有 hover，体积角标改成常显，否则手机上永远看不到。 */
+@media (hover: none), (pointer: coarse) {
+    .lg-file-size {
+        opacity: 1;
+        transform: none;
+    }
+}
+
 .lg-overlay {
     position: absolute;
     top: 0;
@@ -656,4 +664,132 @@
 .lg-photo-box.is-video:hover .lg-video-icon {
     background: rgba(0, 0, 0, 0.65);
     transform: translate(-50%, -50%) scale(1.1);
+}
+
+/* ================================================================== */
+/* 公共头像组件 .lg-author                                            */
+/* 相册 / 点滴 / 时间轴卡片共用；原先只内联在 albums.php 的 <style>，   */
+/* 但卡片由 site-content.js 在运行时重建，拿不到页面内联样式，          */
+/* 所以在这里补一份等价公共规则（同名同值，与内联副本不冲突）。         */
+/* 性别徽章：父级加 .show-gender 才显示。                              */
+/* ================================================================== */
+.lg-author {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.lg-author__ring {
+    padding: 3px;
+    background: linear-gradient(135deg, #f4f4f4 0%, #fafafa 100%);
+    border-radius: 10px;
+    flex-shrink: 0;
+    display: inline-block;
+    line-height: 0;
+    position: relative;
+}
+
+.lg-author__avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    object-fit: cover;
+    display: block;
+    background-size: cover;
+    background-position: center;
+}
+
+.lg-author__badge {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid white;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    font-size: 8px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    color: white;
+}
+
+.lg-author__badge.male {
+    background: #3b82f6;
+}
+
+.lg-author__badge.female {
+    background: #ec4899;
+}
+
+.show-gender .lg-author__badge {
+    display: flex;
+}
+
+.lg-author__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.lg-author__name {
+    font-family: 'Dancing Script', 'Noto Serif SC Web', 'Noto Serif SC', cursive;
+    font-size: 18px;
+    font-weight: 700;
+    color: #1f2937;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+}
+
+.lg-author__meta {
+    font-size: 11px;
+    opacity: 0.5;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    letter-spacing: 0.03em;
+    font-weight: 500;
+    min-width: 0;
+}
+
+.lg-author__meta i {
+    font-size: 10px;
+}
+
+@media (min-width: 640px) {
+    .lg-author__badge {
+        width: 20px;
+        height: 20px;
+        font-size: 10px;
+    }
+
+    .lg-author__name {
+        font-size: 20px;
+    }
+}
+
+/* 多图网格：卡片内 .lg-media 需要 grid 元素默认样式兜底 */
+.lg-media.grid-1,
+.lg-media.grid-2,
+.lg-media.grid-3,
+.lg-media.grid-4,
+.lg-media.grid-5,
+.lg-media.grid-6,
+.lg-media.grid-7,
+.lg-media.grid-8,
+.lg-media.grid-9 {
+    display: grid;
+}
+
+/* 卡片底部浏览量 / 点赞数纯文本（JS 重建卡片时使用，替代只有图标的旧样式） */
+.lg-action-item span {
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    letter-spacing: -0.5px;
 }
