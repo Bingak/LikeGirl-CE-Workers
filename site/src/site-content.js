@@ -407,8 +407,10 @@
         if (q('#lgnewui-day-counter-days')) { if (config.title) document.title = config.title; startCounter(config.startTime); }
     }
 
+    var featureTimer = null, featureSpinning = false;
     function featureAlbum(data) {
         var card = q('#moment-card');
+        if (featureTimer) { window.clearInterval(featureTimer); featureTimer = null; }
         if (!card) return;
         var media = q('.lgnewui-smart-card__media', card), switcher = q('.lgnewui-smart-card__switch-btn', card);
         // 这张大卡片现在展示「相册」，不再读后台已经删除的「日常动态」。
@@ -432,13 +434,36 @@
             if (field('album-link')) field('album-link').href = item && text(item.code) ? route('album-detail.php', 'code', text(item.code)) : route('albums.php');
             if (!media) return;
             media.replaceChildren();
-            image(media, 'lgnewui-smart-card__media-layer', item ? cover(item) : '', item ? (item.title || '') : '');
+            var layer = image(media, 'lgnewui-smart-card__media-layer', item ? cover(item) : '', item ? (item.title || '') : '');
+            // 自动轮播换图时淡入，避免硬闪。
+            if (layer && featureSpinning) {
+                layer.classList.remove('lgnewui-smart-card__layer-swap');
+                void layer.offsetWidth;
+                layer.classList.add('lgnewui-smart-card__layer-swap');
+            }
         }
         if (switcher) {
             switcher.disabled = list.length < 2;
             switcher.onclick = function () { if (list.length > 1) { index = (index + 1) % list.length; show(); } };
         }
         show();
+        // 顶部大卡片自动轮播：每 3 秒切下一个相册，手动点刷新按钮会重新计时。
+        if (list.length < 2) return;
+        var spin = function () {
+            if (!card.isConnected) { window.clearInterval(featureTimer); featureTimer = null; return; }
+            if (document.hidden) return;
+            index = (index + 1) % list.length;
+            featureSpinning = true;
+            show();
+            featureSpinning = false;
+        };
+        featureTimer = window.setInterval(spin, 3000);
+        if (switcher) {
+            switcher.addEventListener('click', function () {
+                if (featureTimer) { window.clearInterval(featureTimer); featureTimer = null; }
+                if (card.isConnected && list.length > 1) featureTimer = window.setInterval(spin, 3000);
+            });
+        }
     }
 
     // 相册没有独立的创建时间字段，date 是唯一的时间键；code 是毫秒级时间戳，
@@ -466,7 +491,6 @@
         var authorText = add(author, 'span', 'lgnewui-capsule__text lgnewui-text-white');
         var title = add(content, 'h3', 'u-font-serif lgnewui-mosaic-title');
         var date = add(content, 'div', 'u-font-serif lgnewui-mosaic-date');
-        var paints = 0;
         return function (next) {
             if (!next) return;
             link.href = route('album-detail.php', 'code', next.code);
@@ -479,18 +503,10 @@
             put(authorText, authorLabel(next));
             put(title, text(next.title || next.name));
             put(date, text(next.date));
-            if (paints++) {
-                // 换内容时给一帧淡入，避免轮播看起来像硬闪。
-                link.classList.remove('lgnewui-mosaic-swap');
-                void link.offsetWidth;
-                link.classList.add('lgnewui-mosaic-swap');
-            }
         };
     }
-    var previewTimer = null;
     function albumPreview(list) {
         var host = q('#album .lgnewui-mosaic-grid');
-        if (previewTimer) { window.clearInterval(previewTimer); previewTimer = null; }
         if (!host) return;
         Array.from(host.classList).forEach(function (name) { if (/^lgnewui-mosaic-count-/.test(name)) host.classList.remove(name); });
         var count = Math.max(1, Math.min(3, list.length));
@@ -503,15 +519,6 @@
         for (var i = 0; i < count; i++) paints.push(albumTile(fragment, list[i]));
         host.replaceChildren(fragment);
         paints.forEach(function (paint, index) { paint(list[index]); });
-        // 首页相册区块自动轮播：每 3 秒整体向前滚一格，槽位布局不变，只换内容。
-        if (list.length < 2) return;
-        var offset = 0;
-        previewTimer = window.setInterval(function () {
-            if (!host.isConnected) { window.clearInterval(previewTimer); previewTimer = null; return; }
-            if (document.hidden) return;
-            offset = (offset + 1) % list.length;
-            paints.forEach(function (paint, index) { paint(list[(offset + index) % list.length]); });
-        }, 3000);
     }
     // 相册卡上的体积角标（参考站每张照片右上角都有）不在内容数据里，只能渲染后
     // 向图床发 HEAD 拿 Content-Length。结果按 URL 缓存，并用 IntersectionObserver
