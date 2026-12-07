@@ -1130,9 +1130,17 @@
                 if (!grouped[item.year]) grouped[item.year] = [];
                 grouped[item.year].push(item);
             });
+            // 同一年内也要新的在前：先按 YYYY-MM-DD，再按 HH:MM，最后按 id 兜底。
+            const newestFirst = (a, b) => {
+                if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+                const ta = a.time || '', tb = b.time || '';
+                if (ta !== tb) return ta < tb ? 1 : -1;
+                if (a.id === b.id) return 0;
+                return a.id < b.id ? 1 : -1;
+            };
             return Object.keys(grouped).sort().reverse().map(year => ({
                 year,
-                events: grouped[year]
+                events: grouped[year].slice().sort(newestFirst)
             }));
         }
     };

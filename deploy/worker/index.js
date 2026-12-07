@@ -163,6 +163,12 @@ function apiGet(path, params, data = API_DATA) {
     const album = (Array.isArray(siteContent.albums) ? siteContent.albums : []).find(a => String(a.code ?? a.id ?? '') === code) || {};
     const photos = (Array.isArray(siteContent.photos) ? siteContent.photos : [])
       .filter(p => String(p.album_code ?? p.album_id ?? '') === code)
+      .sort((a, b) => {
+        // 相册详情也是「新的在前」：先比拍摄日期，同一天比入库 id（越大越新）。
+        const da = String(a.photo_date ?? a.date ?? ''), db = String(b.photo_date ?? b.date ?? '');
+        if (da !== db) return da < db ? 1 : -1;
+        return (Number(b.id) || 0) - (Number(a.id) || 0);
+      })
       .map((p, i) => ({ id: p.id ?? i + 1, photo_text: p.photo_text ?? p.title ?? '', photo_url: p.photo_url ?? p.url ?? '',
         photo_thumb: p.photo_thumb ?? p.thumb ?? p.url ?? '', photo_date: p.photo_date ?? p.date ?? '',
         photo_location: p.photo_location ?? p.location ?? '', isVideo: !!(p.isVideo ?? p.is_video),

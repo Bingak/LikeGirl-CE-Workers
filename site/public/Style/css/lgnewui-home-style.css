@@ -1845,6 +1845,23 @@ a.lgnewui-review-card:visited {
     transform: scale(1.1);
 }
 
+/* 首页相册三宫格每 3 秒换一组内容，用一次短淡入把切换做得不像硬闪。 */
+@keyframes lgnewui-mosaic-swap-fade {
+    from {
+        opacity: 0;
+        transform: scale(1.03);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.lgnewui-home .lgnewui-mosaic-item.lgnewui-mosaic-swap .lgnewui-mosaic-img {
+    animation: lgnewui-mosaic-swap-fade 0.55s ease-in-out;
+}
+
 .lgnewui-home .lgnewui-chip--dark-glass {
     background: rgba(0, 0, 0, 0.3);
     backdrop-filter: blur(8px);

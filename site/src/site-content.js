@@ -441,27 +441,77 @@
         show();
     }
 
+    // 相册没有独立的创建时间字段，date 是唯一的时间键；code 是毫秒级时间戳，
+    // 用来兜住同一天新建的多个相册。首页轮播和列表页都用这一份顺序。
+    function newestFirst(list) {
+        return list.slice().sort(function (a, b) {
+            var da = text(a.date), db = text(b.date);
+            if (da !== db) return da < db ? 1 : -1;
+            var ca = text(a.code || a.id), cb = text(b.code || b.id);
+            if (ca.length !== cb.length) return ca.length < cb.length ? 1 : -1;
+            if (ca === cb) return 0;
+            return ca < cb ? 1 : -1;
+        });
+    }
+    function albumTile(parent, row) {
+        var link = add(add(parent, 'div'), 'a', 'lgnewui-mosaic-item');
+        var img = add(link, 'img', 'lgnewui-mosaic-img');
+        img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+        var badge = add(add(link, 'div', 'lgnewui-mosaic-pos-tr'), 'div', 'lgnewui-chip--dark-glass');
+        var badgeText = add(badge, 'span');
+        var content = add(add(link, 'div', 'lgnewui-mosaic-overlay'), 'div', 'lgnewui-mosaic-overlay-content');
+        var author = add(content, 'div', 'lgnewui-capsule lgnewui-capsule--avatar lgnewui-mosaic-avatar-mb');
+        var avatar = add(author, 'img', 'lgnewui-capsule__img');
+        avatar.loading = 'lazy'; avatar.referrerPolicy = 'no-referrer';
+        var authorText = add(author, 'span', 'lgnewui-capsule__text lgnewui-text-white');
+        var title = add(content, 'h3', 'u-font-serif lgnewui-mosaic-title');
+        var date = add(content, 'div', 'u-font-serif lgnewui-mosaic-date');
+        var paints = 0;
+        return function (next) {
+            if (!next) return;
+            link.href = route('album-detail.php', 'code', next.code);
+            setImage(img, cover(next), next.title || '');
+            // 角标以前只显示一个裸数字（没填地点时是「0」/「5」），容易被当成图片数且看不出含义。
+            var badgePhotos = Number(next.photoCount == null ? next.count : next.photoCount);
+            if (!Number.isFinite(badgePhotos) || badgePhotos < 0) badgePhotos = 0;
+            put(badgeText, [next.location || next.city, badgePhotos + ' 张'].filter(Boolean).join(' · '));
+            setImage(avatar, authorAvatar(next), authorLabel(next));
+            put(authorText, authorLabel(next));
+            put(title, text(next.title || next.name));
+            put(date, text(next.date));
+            if (paints++) {
+                // 换内容时给一帧淡入，避免轮播看起来像硬闪。
+                link.classList.remove('lgnewui-mosaic-swap');
+                void link.offsetWidth;
+                link.classList.add('lgnewui-mosaic-swap');
+            }
+        };
+    }
+    var previewTimer = null;
     function albumPreview(list) {
         var host = q('#album .lgnewui-mosaic-grid');
+        if (previewTimer) { window.clearInterval(previewTimer); previewTimer = null; }
         if (!host) return;
         Array.from(host.classList).forEach(function (name) { if (/^lgnewui-mosaic-count-/.test(name)) host.classList.remove(name); });
-        host.classList.add('lgnewui-mosaic-count-' + Math.max(1, Math.min(3, list.length)));
-        collection(host, list.slice(0, 3), function (parent, row) {
-            var link = add(add(parent, 'div'), 'a', 'lgnewui-mosaic-item');
-            link.href = route('album-detail.php', 'code', row.code);
-            image(link, 'lgnewui-mosaic-img', cover(row), row.title);
-            var badge = add(add(link, 'div', 'lgnewui-mosaic-pos-tr'), 'div', 'lgnewui-chip--dark-glass');
-            // 角标以前只显示一个裸数字（没填地点时是「0」/「5」），容易被当成图片数且看不出含义。
-            var badgePhotos = Number(row.photoCount == null ? row.count : row.photoCount);
-            if (!Number.isFinite(badgePhotos) || badgePhotos < 0) badgePhotos = 0;
-            put(add(badge, 'span'), [row.location || row.city, badgePhotos + ' 张'].filter(Boolean).join(' · '));
-            var content = add(add(link, 'div', 'lgnewui-mosaic-overlay'), 'div', 'lgnewui-mosaic-overlay-content');
-            var author = add(content, 'div', 'lgnewui-capsule lgnewui-capsule--avatar lgnewui-mosaic-avatar-mb');
-            image(author, 'lgnewui-capsule__img', authorAvatar(row), authorLabel(row));
-            add(author, 'span', 'lgnewui-capsule__text lgnewui-text-white', authorLabel(row));
-            add(content, 'h3', 'u-font-serif lgnewui-mosaic-title', row.title || row.name);
-            add(content, 'div', 'u-font-serif lgnewui-mosaic-date', row.date);
-        }, '暂无相册');
+        var count = Math.max(1, Math.min(3, list.length));
+        host.classList.add('lgnewui-mosaic-count-' + count);
+        if (!list.length) {
+            collection(host, [], function () {}, '暂无相册');
+            return;
+        }
+        var paints = [], fragment = document.createDocumentFragment();
+        for (var i = 0; i < count; i++) paints.push(albumTile(fragment, list[i]));
+        host.replaceChildren(fragment);
+        paints.forEach(function (paint, index) { paint(list[index]); });
+        // 首页相册区块自动轮播：每 3 秒整体向前滚一格，槽位布局不变，只换内容。
+        if (list.length < 2) return;
+        var offset = 0;
+        previewTimer = window.setInterval(function () {
+            if (!host.isConnected) { window.clearInterval(previewTimer); previewTimer = null; return; }
+            if (document.hidden) return;
+            offset = (offset + 1) % list.length;
+            paints.forEach(function (paint, index) { paint(list[(offset + index) % list.length]); });
+        }, 3000);
     }
     // 相册卡上的体积角标（参考站每张照片右上角都有）不在内容数据里，只能渲染后
     // 向图床发 HEAD 拿 Content-Length。结果按 URL 缓存，并用 IntersectionObserver
@@ -535,6 +585,12 @@
         var own = photos.filter(function (photo) { return text(photo.album_code || photo.album_id) === code; });
         own = own.filter(function (photo) { return safeUrl(photo.photo_thumb || photo.photo_url || photo.thumb || photo.url); });
         if (own.length) {
+            // 照片按拍摄日期倒序，同一天按入库顺序（id）倒序，跟详情页保持一致。
+            own = own.slice().sort(function (a, b) {
+                var da = text(a.photo_date || a.date), db = text(b.photo_date || b.date);
+                if (da !== db) return da < db ? 1 : -1;
+                return (Number(b.id) || 0) - (Number(a.id) || 0);
+            });
             return own.map(function (photo) {
                 var thumb = text(photo.photo_thumb || photo.photo_url || photo.thumb || photo.url);
                 var full = text(photo.photo_url || photo.photo_thumb || photo.url || photo.thumb) || thumb;
@@ -1290,7 +1346,7 @@
     }
 
     function hydrate(data) {
-        var albums = rows(data.albums).filter(function (row) { return text(row.code) !== ''; });
+        var albums = newestFirst(rows(data.albums).filter(function (row) { return text(row.code) !== ''; }));
         all('[data-site-copyright]').forEach(function (el) { put(el, text((data.site || {}).copyright) || '2026 Bing & Yoren 版权所有'); });
         var events = rows(data.events).filter(function (row) { return text(row.id) !== ''; });
         identity(data);
