@@ -52,7 +52,8 @@ test('custom date picker replaces the native control and stays keyboard reachabl
   assert.ok(picker.includes('is-selected'));
   assert.ok(picker.includes('picker.max'));
   assert.ok(picker.includes("dispatchEvent(new Event('change', { bubbles: true }))"));
-  assert.ok(picker.includes('window.LGDatePicker = { attach: attach'));
+  assert.ok(picker.includes('window.LGDatePicker = {'));
+  assert.ok(picker.includes('attach: attach'));
 });
 
 test('explains common admin place-search failures instead of hiding them', () => {

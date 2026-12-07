@@ -55,6 +55,8 @@
     return parts.year + '-' + parts.month + '-' + parts.day + ' ' + parts.hour + ':' + parts.minute;
   }
   var accountNames = { bing: 'LonelyBing', yoren: 'LonelyYoren' };
+  // 内容作者的展示名：相册/文章默认写 Bing、Yoren（accountNames 是账号显示名，仅用于登录身份）。
+  var authorNames = { bing: 'Bing', yoren: 'Yoren' };
   var knownSections = sections.map(function (entry) { return entry[0]; });
   var navGroups = [
     ['概览', ['site', 'status', 'location', 'loveDays']],
@@ -717,7 +719,7 @@
       if (template && 'code' in next) next.code = String(Date.now());
       if (template && 'timestamp' in next) next.timestamp = Math.floor(Date.now() / 1000);
       if (key === 'status') { next.role = state.role || 'bing'; next.updated_at = formatChinaTime(new Date()); }
-      if (key === 'articles') next.author = accountNames[state.role] || state.role || '';
+      if (key === 'articles') next.author = authorNames[state.role] || state.role || '';
       array.push(next);
       setDirty(true);
       renderSection(state.active);
@@ -889,7 +891,7 @@
       city: '',
       coords: [null, null],
       // 相册作者：不再手填，创建时自动取当前登录账号（谁的后台就是谁）。
-      author: String(opts.author || accountNames[state.role] || state.role || '')
+      author: String(opts.author || authorNames[state.role] || state.role || '')
     };
     state.content.albums.push(album);
     setDirty(true);
@@ -1537,6 +1539,7 @@
           isRecord: isRecord,
           isOtherOwner: isOtherOwner,
           accountNames: accountNames,
+          authorNames: authorNames,
           // 留言只能来自前台访客，后台不允许凭空新建条目。
           allowCreate: sectionKey !== 'messages',
           emptyText: sectionKey === 'messages' ? '还没有访客留言。' : ''

@@ -345,7 +345,7 @@
       }
       if ('code' in next) next.code = String(Date.now());
       if ('timestamp' in next) next.timestamp = Math.floor(Date.now() / 1000);
-      if (key === 'articles') next.author = options.accountNames && options.accountNames[state.role] ? options.accountNames[state.role] : (state.role || '');
+      if (key === 'articles') next.author = (options.authorNames && options.authorNames[state.role]) || (options.accountNames && options.accountNames[state.role]) || state.role || '';
       items.push(next);
       if (typeof options.setDirty === 'function') options.setDirty(true);
       expanded = items.length - 1;

@@ -90,6 +90,15 @@
     }
     function done(row) { return row.done === true || row.done === 1 || row.done === '1'; }
     function authorName(row) { return text(row.author && row.author.name || row.author || row.publisher && row.publisher.name); }
+    // 历史数据里相册作者写过账号名（LonelyBing/LonelyYoren），统一归一到站点作者名（Bing/Yoren），
+    // 保证头像、性别徽章按作者正确显示。
+    function canonicalAuthorName(name) {
+        var who = text(name).trim();
+        var lower = who.toLowerCase();
+        if (lower === 'lonelybing') return text(config.maleName) || 'Bing';
+        if (lower === 'lonelyyoren') return text(config.femaleName) || 'Yoren';
+        return who;
+    }
     // 后台保存的作者名大小写不统一（相册里存的是 "yoren"，配置里是 "Yoren"），
     // 作者身份比较一律忽略大小写，否则 Yoren 的相册会被误判成男性徽章。
     function sameAuthor(raw, configured) {
@@ -98,7 +107,7 @@
         return !!a && !!b && a === b;
     }
     function authorGender(row) {
-        var who = text(authorName(row)).trim().toLowerCase();
+        var who = canonicalAuthorName(authorName(row)).toLowerCase();
         if (sameAuthor(who, config.femaleName)) return 'female';
         if (sameAuthor(who, config.maleName)) return 'male';
         // 兜底：直接写了角色名（后台 author 字段就是 bing/yoren）。
@@ -108,7 +117,7 @@
     }
     // 展示名统一回写成后台配置的写法（yoren → Yoren）。
     function authorLabel(row) {
-        var who = text(authorName(row)).trim();
+        var who = canonicalAuthorName(authorName(row));
         if (!who) return '';
         if (sameAuthor(who, config.femaleName)) return text(config.femaleName);
         if (sameAuthor(who, config.maleName)) return text(config.maleName);
@@ -117,7 +126,7 @@
         return who;
     }
     function authorAvatar(row) {
-        var author = text(authorName(row)).trim();
+        var author = canonicalAuthorName(authorName(row));
         var explicit = row.author && row.author.avatar || row.publisher && row.publisher.avatar;
         if (explicit) return explicit;
         // 认不出的作者保持原来的空头像，不擅自套用某一方的头像。
