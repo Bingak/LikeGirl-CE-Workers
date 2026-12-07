@@ -414,7 +414,7 @@
         if (!card) return;
         var media = q('.lgnewui-smart-card__media', card), switcher = q('.lgnewui-smart-card__switch-btn', card);
         // 这张大卡片现在展示「相册」，不再读后台已经删除的「日常动态」。
-        var list = rows(data.albums), index = 0;
+        var list = newestFirst(rows(data.albums)), index = 0;
         function show() {
             var item = list[index] || null;
             var field = function (name) { return q('.lgnewui-smart-card__' + name, card); };
