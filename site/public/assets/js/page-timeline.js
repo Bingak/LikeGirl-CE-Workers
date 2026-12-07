@@ -443,7 +443,7 @@
                                 ${titleAndDesc}
                                 <div class="lgnewui-time-line-card-footer">
                                     <div class="lgnewui-time-line-quote-icon"><i class="ph-fill ph-quotes"></i></div>
-                                    <div class="lgnewui-time-line-signature">${item.signature ? ('— ' + item.signature) : ('By ' + (author.name || ''))}</div>
+                                    <div class="lgnewui-time-line-signature">${item.signature ? ('— ' + item.signature) : '——与你，初心不忘'}</div>
                                 </div>
                                 ${linkHtml}
                                 ${likeHtml}
@@ -464,7 +464,7 @@
                                 </div>` : ''}
                                 <div class="lgnewui-time-line-card-footer">
                                     <div class="lgnewui-time-line-quote-icon"><i class="ph-fill ph-quotes"></i></div>
-                                    <div class="lgnewui-time-line-signature">${item.signature ? ('— ' + item.signature) : ('By ' + (author.name || ''))}</div>
+                                    <div class="lgnewui-time-line-signature">${item.signature ? ('— ' + item.signature) : '——与你，初心不忘'}</div>
                                 </div>
                                 ${linkHtml}
                                 ${likeHtml}

@@ -267,7 +267,9 @@
 
             // DOM 元素缓存
             this.mediaContainer = this.container.querySelector('.lgnewui-smart-card__media');
-            this.switchBtn = this.container.querySelector('.lgnewui-smart-card__switch-btn');
+            // 回忆相册大卡的切换按钮由 site-content.js 的相册轮播接管；这里保留 null，
+            // 避免旧的日常动态轮播把按钮禁用、写「仅有一条记录」提示或制造点击冲突。
+            this.switchBtn = null;
             this.elAvatar = this.container.querySelector('.lgnewui-smart-card__avatar');
             this.elName = this.container.querySelector('.lgnewui-smart-card__name');
             this.elTime = this.container.querySelector('.lgnewui-smart-card__time');
