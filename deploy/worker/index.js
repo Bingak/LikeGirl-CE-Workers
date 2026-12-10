@@ -19,6 +19,7 @@ import { renderArticlePage } from "./article-pages.js";
 import { weatherPayload } from "./weather.js";
 import { handleEngagement, handleMessageInteraction } from './engagement.js';
 import { handleMessageList, handleMessageSubmit } from './messages.js';
+import { goodbyeResponse, isPageRequest } from './goodbye.js';
 export { Engagement } from './engagement.js';
 export { Messages } from './messages.js';
 
@@ -444,6 +445,10 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
     const params = url.searchParams;
+    // 站点已下线：所有页面都只回一行「后会有期」。静态资源、接口与后台不受影响。
+    if (['GET', 'HEAD'].includes(request.method) && isPageRequest(path)) {
+      return goodbyeResponse(request.method);
+    }
     if (path === '/services/message.php') {
       const response = await handleMessageSubmit(request, env);
       if (response) return response;
