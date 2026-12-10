@@ -116,6 +116,7 @@ export const GOODBYE_HTML = `<!DOCTYPE html>
     <p class="lead">${GOODBYE_LEAD}</p>
     <h1 class="main">${GOODBYE_TEXT}</h1>
   </div>
+  <script defer src="https://cloud.umami.is/script.js" data-website-id="90d1065a-ebfa-4c49-b667-75951338fd44"></script>
 </body>
 </html>
 `;
