@@ -14,6 +14,17 @@ const NAME_LIMIT = 40;
 const CITY_LIMIT = 80;
 const WEATHER_LIMIT = 80;
 
+function errorDetail(error) {
+  return String(error?.message || error || '未知错误').slice(0, 300);
+}
+function copyResponse(response) {
+  return new Response(response.body, { status: response.status, headers: response.headers });
+}
+/** Notification delivery is best-effort and must never roll back a comment or review. */
+async function notifySafely(task) {
+  try { return await task(); } catch { return { skipped: true }; }
+}
+
 function text(value, max, required = false) {
   if (typeof value !== 'string') return '';
   const clean = value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
@@ -71,6 +82,14 @@ function settingEnabled(value) {
 }
 
 export async function handleMessageAdmin(request, env, auth) {
+  try {
+    return await routeMessageAdmin(request, env, auth);
+  } catch (error) {
+    return json({ ok: false, error: '留言服务暂时不可用，请稍后再试', detail: errorDetail(error) }, 502);
+  }
+}
+
+async function routeMessageAdmin(request, env, auth) {
   const path = new URL(request.url).pathname;
   if (!path.startsWith('/api/admin/messages/')) return null;
   const stub = messageStub(env);
@@ -78,7 +97,7 @@ export async function handleMessageAdmin(request, env, auth) {
   if (path === '/api/admin/messages/config') {
     if (request.method === 'GET') {
       const response = await stub.fetch('https://messages.internal/config');
-      return new Response(response.body, { status: response.status, headers: response.headers });
+      return copyResponse(response);
     }
     if (request.method !== 'PUT') return json({ error: 'Method not allowed' }, 405, { Allow: 'GET, PUT' });
     let body; try { body = await request.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
@@ -86,17 +105,30 @@ export async function handleMessageAdmin(request, env, auth) {
     const response = await stub.fetch('https://messages.internal/config', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
-    return new Response(response.body, { status: response.status, headers: response.headers });
+    if (!response.ok) {
+      const payload = await response.clone().json().catch(() => null);
+      return json({
+        ok: false,
+        error: payload?.error || '审核设置未能保存',
+        detail: payload?.detail || `存储服务返回 HTTP ${response.status}`,
+        enabled: payload?.enabled,
+      }, response.status || 502);
+    }
+    const payload = await response.clone().json().catch(() => null);
+    if (!payload || payload.ok !== true || payload.enabled !== body.enabled) {
+      return json({ ok: false, error: '审核设置保存后校验失败，请重试', detail: payload?.detail || '存储回读结果与提交值不一致', enabled: payload?.enabled }, 502);
+    }
+    return copyResponse(response);
   }
   if (path === '/api/admin/messages/pending') {
     if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405, { Allow: 'GET' });
     const response = await stub.fetch('https://messages.internal/pending');
-    return new Response(response.body, { status: response.status, headers: response.headers });
+      return copyResponse(response);
   }
   if (path === '/api/admin/messages/all') {
     if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405, { Allow: 'GET' });
     const response = await stub.fetch('https://messages.internal/all');
-    return new Response(response.body, { status: response.status, headers: response.headers });
+      return copyResponse(response);
   }
   if (path === '/api/admin/messages/delete' || path === '/api/admin/messages/hide' || path === '/api/admin/messages/unhide') {
     if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, { Allow: 'POST' });
@@ -106,7 +138,7 @@ export async function handleMessageAdmin(request, env, auth) {
     const response = await stub.fetch(`https://messages.internal/${action}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: String(body.id) }),
     });
-    return new Response(response.body, { status: response.status, headers: response.headers });
+    return copyResponse(response);
   }
   if (path === '/api/admin/messages/review') {
     if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, { Allow: 'POST' });
@@ -119,16 +151,16 @@ export async function handleMessageAdmin(request, env, auth) {
     const reviewPayload = await reviewClone.json().catch(() => null);
     if (reviewPayload && reviewPayload.action === 'approved' && reviewPayload.message) {
       if (reviewPayload.message.parent_id && reviewPayload.parent) {
-        await notifyMessageReply(env, { reply: reviewPayload.message, parent: reviewPayload.parent });
+        await notifySafely(() => notifyMessageReply(env, { reply: reviewPayload.message, parent: reviewPayload.parent, approved: true }));
       } else {
         // 审核通过的新留言（非回复）同样要通知收件人。
-        await notifyNewComment(env, {
+        await notifySafely(() => notifyNewComment(env, {
           targetType: 'message', targetId: reviewPayload.message.id,
-          name: reviewPayload.message.name, text: reviewPayload.message.text, status: 'published',
-        });
+          name: reviewPayload.message.name, text: reviewPayload.message.text, status: 'published', approved: true,
+        }));
       }
     }
-    return new Response(response.body, { status: response.status, headers: response.headers });
+    return copyResponse(response);
   }
   return json({ error: 'Not found' }, 404);
 }
@@ -184,15 +216,21 @@ export async function handleMessageSubmit(request, env) {
   });
   const submitClone = response.clone();
   const submitPayload = await submitClone.json().catch(() => null);
-  if (submitPayload && submitPayload.Status === true && submitPayload.data && !submitPayload.data.pending) {
+  if (submitPayload && submitPayload.Status === true && submitPayload.data) {
+    const isPending = submitPayload.data.pending === true;
     if (submitPayload.data.parent) {
-      await notifyMessageReply(env, { reply: { id: submitPayload.data.id, name, text: message }, parent: submitPayload.data.parent });
+      const parent = { ...submitPayload.data.parent, id: submitPayload.data.parent.id || parentId };
+      await notifySafely(() => notifyMessageReply(env, {
+        reply: { id: submitPayload.data.id, parent_id: parent.id, name, text: message }, parent, pending: isPending,
+      }));
     } else {
-      // 主站新留言同样要通知收件人，否则只有回复才会收到邮件。
-      await notifyNewComment(env, { targetType: 'message', targetId: submitPayload.data.id, name, text: message, status: 'published' });
+      // 待审核留言立即提醒管理员；公开留言直接送达新留言通知。
+      await notifySafely(() => notifyNewComment(env, {
+        targetType: 'message', targetId: submitPayload.data.id, name, text: message, status: isPending ? 'pending' : 'published',
+      }));
     }
   }
-  return new Response(response.body, { status: response.status, headers: response.headers });
+  return copyResponse(response);
 }
 
 export async function handleMessageList(request, env, projectedData = null) {
@@ -248,9 +286,21 @@ export class Messages {
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/config') return json({ enabled: this.moderationEnabled() });
     if (request.method === 'PUT' && url.pathname === '/config') {
-      const input = await request.json();
-      this.sql.exec("INSERT INTO settings(key,value) VALUES('moderation',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", input.enabled ? '1' : '0');
-      return json({ ok: true, enabled: !!input.enabled });
+      let input;
+      try { input = await request.json(); } catch { return json({ ok: false, error: '审核设置格式无效', detail: '请求正文不是有效的 JSON', enabled: this.moderationEnabled() }, 400); }
+      if (!input || typeof input.enabled !== 'boolean') return json({ ok: false, error: '审核开关必须是布尔值', detail: 'enabled 字段类型不正确', enabled: this.moderationEnabled() }, 400);
+      try {
+        // OR REPLACE works whether or not the moderation row already exists;
+        // read it back so a write that did not stick is never reported as saved.
+        this.sql.exec("INSERT OR REPLACE INTO settings(key,value) VALUES('moderation',?)", input.enabled ? '1' : '0');
+        const stored = this.moderationEnabled();
+        if (stored !== input.enabled) {
+          return json({ ok: false, error: '审核设置未能保存', detail: `写入回读不一致：期望 ${input.enabled}，实际 ${stored}`, enabled: stored }, 500);
+        }
+        return json({ ok: true, enabled: stored });
+      } catch (error) {
+        return json({ ok: false, error: '审核设置无法写入存储', detail: String(error?.message || error || '未知存储错误').slice(0, 300), enabled: this.moderationEnabled() }, 500);
+      }
     }
     if (request.method === 'GET' && url.pathname === '/pending') {
       const items = this.sql.exec('SELECT id, parent_id, name, qq, text, city, weather, weather_icon, latitude, longitude, created_at FROM messages WHERE pending=1 ORDER BY created_at DESC LIMIT ?', MAX_ROWS).toArray().map((row) => ({
@@ -271,7 +321,7 @@ export class Messages {
         this.sql.exec('DELETE FROM messages WHERE id=? AND pending=1', input.id);
         return 'rejected';
       });
-      return json({ ok: true, action: result, message: row ? { id: row.id, parent_id: row.parent_id || null, name: row.name, qq: row.qq, text: row.text } : null, parent: parentRow ? { name: parentRow.name, qq: parentRow.qq, text: parentRow.text } : null });
+      return json({ ok: true, action: result, message: row ? { id: row.id, parent_id: row.parent_id || null, name: row.name, qq: row.qq, text: row.text } : null, parent: parentRow ? { id: parentRow.id, name: parentRow.name, qq: parentRow.qq, text: parentRow.text } : null });
     }
     if ((request.method === 'POST' || request.method === 'DELETE') && ['/hide', '/unhide', '/delete'].includes(url.pathname)) {
       const input = request.method === 'DELETE' ? { id: url.searchParams.get('id') } : await request.json();
@@ -341,7 +391,7 @@ export class Messages {
       const pending = this.moderationEnabled() ? 1 : 0;
       this.sql.exec('INSERT INTO messages (id,parent_id,name,qq,avatar,text,city,weather,weather_icon,latitude,longitude,user_agent,created_at,pending) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         id, input.parentId || null, input.name, input.qq || 'anon', input.avatar || '', input.message, input.city, input.weather, input.weatherIcon, input.latitude, input.longitude, input.ua, now, pending);
-      return { id, now, pending: !!pending, parent: parentRow ? { name: parentRow.name, qq: parentRow.qq, text: parentRow.text } : null };
+      return { id, now, pending: !!pending, parent: parentRow ? { id: parentRow.id, name: parentRow.name, qq: parentRow.qq, text: parentRow.text } : null };
     });
     if (result === null) return json({ Status: false, code: 429, message: '留言太频繁，请稍后再试' }, 429);
     if (result === false) return json({ Status: false, code: 409, message: '无法回复此留言或留言数量已达上限' }, 409);

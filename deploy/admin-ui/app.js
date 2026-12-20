@@ -82,6 +82,8 @@
           var error = new Error(data && (data.error || data.message) || '');
           error.status = response.status;
           error.data = data;
+          error.detail = data && data.detail || '';
+          error.raw = text || '';
           throw error;
         }
         return data;
@@ -125,6 +127,11 @@
     if (error.status === 401) return '请先登录后再继续。';
     if (error.status === 403) return '没有权限执行此操作。';
     if (error.status === 413) return '提交内容超过 512 KB 限制。';
+    // Surface storage/service details for admin actions (for example a failed
+    // moderation switch) instead of mistaking every 502 for a GitHub outage.
+    if (error.status >= 500 && error.data && error.data.detail) {
+      return (error.data.error || '服务暂时不可用') + '：' + String(error.data.detail).slice(0, 180);
+    }
     if (error.status === 502) return 'GitHub 内容服务暂不可用，请检查令牌权限或稍后重试。';
     if (error.status === 429) return '操作过于频繁，请稍后重试。';
     if (error.status === 503) return '服务未配置或暂不可用，请联系管理员。';
@@ -1775,7 +1782,7 @@
     if (!$('moderationEnabled')) return;
     moderationLoading('正在加载留言…');
     if ($('moderationRefresh')) $('moderationRefresh').disabled = true;
-    request('/api/admin/messages/config', { method: 'GET' }).then(function (config) {
+    return request('/api/admin/messages/config', { method: 'GET' }).then(function (config) {
       $('moderationEnabled').checked = !!config.enabled;
       return Promise.all([request('/api/admin/messages/pending', { method: 'GET' }), request('/api/admin/messages/all', { method: 'GET' })]);
     }).then(function (results) {
@@ -1813,10 +1820,15 @@
     button.disabled = true;
     button.innerHTML = '<span class="spinner" aria-hidden="true"></span> 正在保存…';
     moderationLoading('正在保存审核设置…');
-    request('/api/admin/messages/config', { method: 'PUT', body: JSON.stringify({ enabled: $('moderationEnabled').checked }) }).then(function () {
+    request('/api/admin/messages/config', { method: 'PUT', body: JSON.stringify({ enabled: $('moderationEnabled').checked }) }).then(function (config) {
+      if (!config || config.ok !== true || typeof config.enabled !== 'boolean') {
+        var invalid = new Error('审核设置保存后校验失败');
+        invalid.data = { error: '审核设置保存后校验失败', detail: '服务没有返回已保存的审核状态' };
+        throw invalid;
+      }
       // 和留言操作一样：提示必须放在 loadModeration() 之后，否则会被其清空。
-      loadModeration().then(function () {
-        showMessageActionNotice($('moderationEnabled').checked ? '留言审核已开启。' : '留言审核已关闭，新留言将立即公开。', 'success');
+      return loadModeration().then(function () {
+        showMessageActionNotice(config.enabled ? '留言审核已开启。' : '留言审核已关闭，新留言将立即公开。', 'success');
       });
     }).catch(function (error) { showMessageActionNotice('保存失败。' + describeError(error), 'error'); }).then(function () { button.disabled = false; button.textContent = '保存设置'; });
   });

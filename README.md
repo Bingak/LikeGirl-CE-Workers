@@ -38,7 +38,8 @@ npm run preview   # 本地启动 wrangler dev（需先 build）
 
 后台登录使用 Cloudflare Turnstile 人机验证：公开的 `TURNSTILE_SITE_KEY` 写在 `wrangler.jsonc` 的 `vars`，密钥 `TURNSTILE_SECRET_KEY` 只放在 Worker Secrets。登录页从 `/api/admin/captcha` 获取站点密钥，由 Worker 调用 Siteverify 校验一次性令牌（并核对 `admin_login` action），校验通过前登录按钮保持禁用。
 
-留言与回复通知通过 Resend 发送，需在 Worker 设置 `RESEND_API_KEY`；收件邮箱在后台右上角设置中维护，公开留言表单的新留言与回复均可触发站内/邮件通知。新留言、待审核、访客回复、站主回复与连通性测试邮件共用暖色响应式卡片版式，邮件正文为用户内容保留纯文本兜底。
+留言与回复通知通过 Resend 发送，需在 Worker 设置 `RESEND_API_KEY`；收件邮箱在后台右上角设置中维护。开启留言审核后，新留言或回复进入待审核状态会立即向管理员发送蜂蜜色审核提醒（按钮直达后台），审核通过后再发出玉色公开通知；直接公开的留言与回复使用珊瑚色通知。公开通知的按钮直达具体留言 `messages.php#comment_<id>` 或具体回复 `messages.php#reply_<parentId>_<replyId>`，邮件发送失败不会阻塞留言提交或审核。各类通知与连通性测试邮件共用暖色响应式卡片版式，并保留纯文本兜底。
+留言审核开关保存在 Durable Object 的 `settings` 表中：保存使用原子替换并在写入后回读校验；失败时后台会显示服务返回的具体原因，而不是误报为 GitHub 故障。后台 `loadModeration()` 返回加载 Promise，确保保存或审核后的提示不会被重新加载页面覆盖。
 
 ## Workers Builds
 
