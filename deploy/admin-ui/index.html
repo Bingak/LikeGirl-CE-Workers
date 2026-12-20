@@ -16,6 +16,7 @@
   <script src="/admin/amap-place.js" defer></script>
   <script src="/admin/dropdown.js" defer></script>
   <script src="/admin/momentum-scroll.js" defer></script>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
   <script src="/admin/app.js" defer></script>
   <script src="/admin/rich-editor.js" defer></script>
   <script src="/admin/media-upload.js" defer></script>
@@ -42,11 +43,10 @@
           <div class="role-choices" role="group" aria-label="选择管理账号"><button class="role-choice selected" type="button" data-role="bing"><span class="role-avatar bing-avatar">B</span><span><strong>LonelyBing</strong><small>管理我的内容</small></span><span class="role-check" aria-hidden="true">✓</span></button><button class="role-choice" type="button" data-role="yoren"><span class="role-avatar yoren-avatar">Y</span><span><strong>LonelyYoren</strong><small>管理我的内容</small></span><span class="role-check" aria-hidden="true">✓</span></button></div><select id="roleSelect" name="role" class="role-select-hidden" aria-label="管理账号"><option value="bing">LonelyBing</option><option value="yoren">LonelyYoren</option></select>
           <label class="field-label" for="passwordInput">密码</label>
           <input id="passwordInput" name="password" type="password" autocomplete="current-password" required>
-          <div class="captcha-field">
-            <label class="field-label" for="captchaAnswer">人机验证</label>
-            <div class="captcha-controls"><img id="captchaImage" class="captcha-image" alt="登录验证码" width="160" height="48" hidden><button id="captchaRefresh" class="button button-outline captcha-refresh" type="button" aria-label="刷新验证码">刷新</button></div>
-            <input id="captchaAnswer" name="captchaAnswer" type="text" autocomplete="off" inputmode="numeric" aria-describedby="captchaHint captchaStatus" pattern="[0-9]{4}" maxlength="4" required disabled>
-            <span id="captchaHint" class="captcha-hint">请输入图片中显示的 4 位数字</span><span id="captchaStatus" class="captcha-hint" role="status" aria-live="polite"></span>
+          <div class="turnstile-field">
+            <div class="field-label" id="turnstileLabel">人机验证</div>
+            <div id="turnstileWidget" class="turnstile-widget" role="group" aria-labelledby="turnstileLabel" aria-describedby="captchaHint captchaStatus"></div>
+            <span id="captchaHint" class="captcha-hint">由 Cloudflare 提供安全验证，请完成上方挑战。</span><span id="captchaStatus" class="captcha-hint" role="status" aria-live="polite"></span>
           </div>
           <button id="loginSubmit" class="button button-primary full-width" type="submit" disabled><span id="loginSubmitLabel">登录</span> <span aria-hidden="true">→</span></button>
         </form>

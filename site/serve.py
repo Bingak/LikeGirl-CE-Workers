@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Local preview server and URL rewriter for the captured site.
+"""Local preview server and URL rewriter for the site template.
 
 What it does (all read-only, no network calls at serving time):
   * Serves public/ as the web root; `.php` responses are sent as text/html.
   * Resolves `/album-detail.php?code=X` to `public/album-detail.php__code=X.html`.
-  * Intercepts every `/services/*.php` and `/assets/map-api.php` request and
-    replies with the JSON captured in data/.
+  * Intercepts local preview API requests and projects replies from the
+    canonical section files in data/content/ (plus the embedded random quote).
   * Answers POST endpoints with harmless local stubs so the JS never throws.
   * Rewrites absolute URLs in HTML/JS/CSS/JSON on the fly using the exact
     URL->file map from manifest.json, so even truncated weavatar hashes and
@@ -21,7 +21,9 @@ from __future__ import annotations
 import argparse
 import json
 import mimetypes
+import random
 import re
+import sys
 import urllib.parse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -169,9 +171,17 @@ def content_type(path: str) -> str:
 
 
 # ------------------------------------------------------------- API layer ---
-def data_file(name: str) -> Path | None:
-    f = DATA / (name + ".json")
-    return f if f.is_file() else None
+def _preview_api_data() -> dict:
+    """Rebuild preview responses from canonical content instead of old captures."""
+    scripts_dir = ROOT.parent / "scripts"
+    if str(scripts_dir) not in sys.path:
+        sys.path.insert(0, str(scripts_dir))
+    from static_content import apply_snapshot
+    api_data = {}
+    quote_path = DATA / "random_quote.json"
+    if quote_path.is_file():
+        api_data["random_quote"] = json.loads(quote_path.read_text(encoding="utf-8"))
+    return apply_snapshot(api_data)
 
 
 EMPTY_PHOTOS = {"code": 200, "msg": "offline", "data": {
@@ -180,47 +190,51 @@ EMPTY_PHOTOS = {"code": 200, "msg": "offline", "data": {
 
 
 def api_get(path: str, q: dict[str, list[str]]) -> tuple[str, bytes] | None:
-    """Return (content_type, body) for a captured read-only API, else None."""
+    """Return (content_type, body) for a local read-only API, else None."""
     one = lambda k, d="": (q.get(k) or [d])[0]
     j = "application/json; charset=utf-8"
+    def reply(payload):
+        return j, json.dumps(payload, ensure_ascii=False).encode()
+
+    api_data = _preview_api_data()
     simple = {
         "/services/chat-data.php": "chat-data",
-        "/services/weather.php": "weather",
         "/services/moments.php": "moments",
         "/services/timeline.php": "timeline",
         "/services/random_quote.php": "random_quote",
-        "/services/random_album.php": "random_album",
-        "/services/random_article.php": "random_article",
-        "/services/interaction.php": "interaction-status",
-        "/services/info-service.php": "info-service-get",
     }
     if path in simple:
-        f = data_file(simple[path])
-        if f:
-            return j, f.read_bytes()
+        return reply(api_data[simple[path]])
+    if path == "/services/random_album.php":
+        albums = api_data["site-content"].get("albums", [])
+        pool = [str(a.get("code") if a.get("code") is not None else a.get("id"))
+                for a in albums if isinstance(a, dict) and not a.get("hidden")
+                and (a.get("code") is not None or a.get("id") is not None)]
+        return reply({"code": 200, "img_code": random.choice(pool)} if pool else {"code": 404, "msg": "暂无可用相册"})
+    if path == "/services/random_article.php":
+        articles = api_data["site-content"].get("articles", [])
+        pool = [str(a.get("id")) for a in articles if isinstance(a, dict) and a.get("id") is not None]
+        return reply({"code": 200, "id": random.choice(pool)} if pool else {"code": 404, "msg": "暂无可用文章"})
+    if path == "/services/weather.php":
+        # Offline preview never contacts Open-Meteo; the production Worker uses
+        # weatherPayload() with the live location instead of this stub.
+        return reply({"code": 204, "msg": "本地预览未连接天气服务", "data": None})
+    if path in ("/services/interaction.php", "/services/info-service.php"):
+        # Read-only legacy probes; interactive calls are answered by api_post().
+        return reply({"code": 200, "msg": "ok", "data": {"items": []}})
     if path == "/services/message-list.php":
         if one("action") == "replies":
-            f = data_file("replies_" + one("parent_id"))
+            payload = api_data.get("replies_" + one("parent_id"))
         else:
-            f = data_file("messages-list-all")
-        if f:
-            return j, f.read_bytes()
-        return j, json.dumps({"code": 200, "data": {"items": [], "pagination": {"has_more": False}}}, ensure_ascii=False).encode()
+            payload = api_data["messages-list-all"]
+        return reply(payload or {"code": 200, "data": {"items": [], "pagination": {"has_more": False}}})
     if path == "/services/photo-list.php":
-        f = data_file(f"photos_{one('code')}_p{one('page', '1')}")
-        if f:
-            return j, f.read_bytes()
-        return j, json.dumps(EMPTY_PHOTOS, ensure_ascii=False).encode()
+        return reply(api_data.get(f"photos_{one('code')}_p{one('page', '1')}") or EMPTY_PHOTOS)
     if path == "/assets/map-api.php":
         mod = one("module")
-        if mod == "album_photos":
-            f = data_file("map_album_photos_" + one("code"))
-        else:
-            f = data_file("map_" + mod)
-        if f:
-            return j, f.read_bytes()
-        return j, b'{"photos":[],"code":200}'
-    # error stubs from the original no-arg GET are still useful as-is
+        key = "map_album_photos_" + one("code") if mod == "album_photos" else "map_" + mod
+        return reply(api_data.get(key) or {"photos": [], "code": 200})
+    # Unknown preview endpoints fall through to static routing.
     return None
 
 

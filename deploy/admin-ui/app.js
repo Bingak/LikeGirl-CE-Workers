@@ -115,9 +115,10 @@
   function describeError(error) {
     if (!error) return '发生错误，请稍后重试。';
     switch (error.message) {
-      case 'Human verification is not configured': return '验证码服务未配置，请联系管理员。';
+      case 'Human verification is not configured': return '人机验证服务未配置，请联系管理员。';
       case 'Admin account is not configured': return '此管理账号尚未配置，请联系管理员。';
-      case 'Invalid or expired captcha': return '验证码错误或已过期，请重新输入。';
+      case 'Invalid or expired captcha': return '人机验证未通过或已失效，请重新完成验证。';
+      case 'Human verification is temporarily unavailable': return '人机验证服务暂时不可用，请稍后重试。';
       case 'Invalid credentials': return '密码不正确，请重试。';
     }
     if (error.status === 400) return '提交内容无效，请检查字段后重试。';
@@ -1636,7 +1637,7 @@
     state.sha = data.sha || null;
     state.role = data.role || state.role || 'admin';
     $('loginView').hidden = true;
-    clearCaptcha();
+    clearTurnstile();
     $('editorView').hidden = false;
     $('roleBadge').hidden = false; $('roleBadge').textContent = Object.prototype.hasOwnProperty.call(accountNames, state.role) ? accountNames[state.role] : '管理员';
     $('logoutButton').hidden = false;
@@ -1820,52 +1821,88 @@
     }).catch(function (error) { showMessageActionNotice('保存失败。' + describeError(error), 'error'); }).then(function () { button.disabled = false; button.textContent = '保存设置'; });
   });
   if ($('moderationRefresh')) $('moderationRefresh').addEventListener('click', loadModeration);
-  var captchaToken = null;
-  var captchaUrl = null;
-  var captchaRequestId = 0;
-  var captchaLoading = false;
+  var turnstileToken = null;
+  var turnstileWidget = null;
+  var turnstileRequestId = 0;
   var loginPending = false;
   function syncLoginControls() {
-    $('loginSubmit').disabled = loginPending || !captchaToken;
-    $('captchaAnswer').disabled = loginPending || !captchaToken;
-    $('captchaRefresh').disabled = loginPending || captchaLoading;
-    $('captchaRefresh').innerHTML = captchaLoading ? '<span class="spinner" aria-hidden="true"></span> 加载中…' : '刷新';
+    $('loginSubmit').disabled = loginPending || !turnstileToken;
     $('passwordInput').disabled = loginPending;
     $('roleSelect').disabled = loginPending;
     Array.prototype.forEach.call(document.querySelectorAll('.role-choice'), function (button) { button.disabled = loginPending; });
   }
-  function clearCaptcha() {
-    captchaRequestId++;
-    captchaLoading = false;
-    captchaToken = null;
-    $('captchaImage').hidden = true;
-    $('captchaImage').removeAttribute('src');
-    if (captchaUrl) URL.revokeObjectURL(captchaUrl);
-    captchaUrl = null;
-    $('captchaAnswer').value = '';
+  function clearTurnstile() {
+    turnstileRequestId++;
+    turnstileToken = null;
+    if (turnstileWidget !== null && window.turnstile && typeof window.turnstile.remove === 'function') {
+      try { window.turnstile.remove(turnstileWidget); } catch (_) { /* widget already disposed */ }
+    }
+    turnstileWidget = null;
     $('captchaStatus').textContent = '';
+    syncLoginControls();
   }
-  function refreshCaptcha() {
+  function waitForTurnstile() {
+    return new Promise(function (resolve, reject) {
+      var attempts = 0;
+      (function check() {
+        if (window.turnstile && typeof window.turnstile.render === 'function') return resolve(window.turnstile);
+        if (++attempts >= 150) return reject(new Error('Turnstile unavailable'));
+        setTimeout(check, 100);
+      })();
+    });
+  }
+  function refreshTurnstile() {
     if (loginPending || $('loginView').hidden) return;
-    clearCaptcha();
-    var requestId = captchaRequestId;
-    captchaLoading = true;
-    $('captchaStatus').textContent = '正在加载验证码…';
+    clearTurnstile();
+    var requestId = turnstileRequestId;
+    $('captchaStatus').textContent = '正在加载安全验证…';
     syncLoginControls();
     request('/api/admin/captcha', { method: 'GET', cache: 'no-store' }).then(function (data) {
-      if (requestId !== captchaRequestId) return;
-      if (!data || typeof data.svg !== 'string' || !data.svg || typeof data.token !== 'string' || !data.token) throw new Error();
-      captchaUrl = URL.createObjectURL(new Blob([data.svg], { type: 'image/svg+xml' }));
-      $('captchaImage').src = captchaUrl;
-      $('captchaImage').hidden = false;
-      captchaToken = data.token;
-      $('captchaStatus').textContent = '验证码已更新。';
+      if (requestId !== turnstileRequestId) return;
+      if (!data || typeof data.siteKey !== 'string' || !data.siteKey) throw new Error('Turnstile unavailable');
+      return waitForTurnstile().then(function (api) {
+        if (requestId !== turnstileRequestId) return;
+        turnstileWidget = api.render('#turnstileWidget', {
+          sitekey: data.siteKey,
+          action: data.action || 'admin_login',
+          theme: 'light',
+          size: 'flexible',
+          language: 'zh-cn',
+          appearance: 'always',
+          callback: function (token) {
+            if (requestId !== turnstileRequestId) return;
+            turnstileToken = typeof token === 'string' ? token : '';
+            $('captchaStatus').textContent = turnstileToken ? '安全验证已完成。' : '请完成上方安全验证。';
+            syncLoginControls();
+          },
+          'expired-callback': function () {
+            if (requestId !== turnstileRequestId) return;
+            turnstileToken = null;
+            $('captchaStatus').textContent = '安全验证已过期，请重新完成验证。';
+            syncLoginControls();
+          },
+          'timeout-callback': function () {
+            if (requestId !== turnstileRequestId) return;
+            turnstileToken = null;
+            $('captchaStatus').textContent = '安全验证超时，请重新完成验证。';
+            syncLoginControls();
+          },
+          'error-callback': function () {
+            if (requestId !== turnstileRequestId) return;
+            turnstileToken = null;
+            $('captchaStatus').textContent = '安全验证出错，请稍后重试。';
+            syncLoginControls();
+          }
+        });
+        if (turnstileWidget === undefined || turnstileWidget === null) throw new Error('Turnstile unavailable');
+        $('captchaStatus').textContent = '请完成上方安全验证。';
+      });
     }).catch(function (error) {
-      if (requestId !== captchaRequestId) return;
-      $('captchaStatus').textContent = error.status === 503 ? '验证码服务未配置或暂不可用，请联系管理员。' : '无法加载验证码，请点击刷新重试。';
+      if (requestId !== turnstileRequestId) return;
+      turnstileWidget = null;
+      $('captchaStatus').textContent = error && error.status === 503 ? '人机验证服务未配置，请联系管理员。' : '无法加载安全验证，请检查网络后刷新重试。';
     }).then(function () {
-      if (requestId !== captchaRequestId) return;
-      captchaLoading = false;
+      if (requestId !== turnstileRequestId) return;
       syncLoginControls();
     });
   }
@@ -1877,15 +1914,17 @@
     $('settingsButton').hidden = true;
     $('mobileNavToggle').hidden = true;
     showMessage($('loginMessage'), message, message ? 'error' : '');
-    refreshCaptcha();
+    refreshTurnstile();
   }
   function onLogin(event) {
     event.preventDefault();
-    var answer = $('captchaAnswer').value.trim();
-    if (loginPending || !captchaToken || !/^\d{4}$/.test(answer) || $('loginView').hidden) return;
-    var body = JSON.stringify({ role: $('roleSelect').value, password: $('passwordInput').value, captchaToken: captchaToken, captchaAnswer: answer });
+    if (loginPending || !turnstileToken || $('loginView').hidden) return;
+    var body = JSON.stringify({ role: $('roleSelect').value, password: $('passwordInput').value, turnstileToken: turnstileToken });
     loginPending = true;
-    clearCaptcha();
+    turnstileToken = null;
+    if (turnstileWidget !== null && window.turnstile && typeof window.turnstile.reset === 'function') {
+      try { window.turnstile.reset(turnstileWidget); } catch (_) { /* widget already disposed */ }
+    }
     syncLoginControls();
     $('loginSubmitLabel').textContent = '正在登录…';
     showLoading('正在登录…');
@@ -1900,7 +1939,7 @@
       .then(function () {
         loginPending = false;
         $('loginSubmitLabel').textContent = '登录';
-        if (!$('loginView').hidden) { hideLoading(); refreshCaptcha(); }
+        if (!$('loginView').hidden) { hideLoading(); refreshTurnstile(); }
         else syncLoginControls();
       });
   }
@@ -2000,16 +2039,6 @@
     });
   });
   $('loginForm').addEventListener('submit', onLogin);
-  $('captchaRefresh').addEventListener('click', function () {
-    showMessage($('loginMessage'), '', '');
-    refreshCaptcha();
-  });
-  $('captchaImage').addEventListener('error', function () {
-    if (!captchaUrl) return;
-    clearCaptcha();
-    $('captchaStatus').textContent = '无法显示验证码，请点击刷新重试。';
-    syncLoginControls();
-  });
   /* 未保存草稿自动存到 sessionStorage：既能防止误关丢失，也不必再弹浏览器原生的
    * 「系统可能不会保存您所做的更改」确认框（该框无法定制样式）。 */
   var DRAFT_KEY = 'lg_admin_draft';

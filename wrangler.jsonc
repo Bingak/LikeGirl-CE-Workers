@@ -39,10 +39,12 @@
     ]
   },
 
-  // GitHub token and admin credentials are Worker secrets, not build variables.
+  // The site key is public by design; the Turnstile secret, GitHub token and
+  // admin credentials are Worker secrets, not build variables.
   "vars": {
     "GITHUB_REPO": "Bingak/LikeGirl-CE-Workers",
-    "GITHUB_BRANCH": "main"
+    "GITHUB_BRANCH": "main",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAG4wSGWkVbgHqe5B"
   },
   "observability": {
     "enabled": true

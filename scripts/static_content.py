@@ -1,7 +1,11 @@
-"""Project the committed static site snapshot into legacy API response shapes.
+"""Project the committed canonical content into legacy API response shapes.
 
 This module has no runtime dependencies beyond the Python standard library and
 never opens a database or makes a network request.
+
+The canonical inputs are the thirteen section files under site/data/content/.
+``apply_snapshot`` still accepts one complete legacy snapshot JSON for isolated
+caller tests, but the repository no longer ships a second top-level snapshot.
 """
 from __future__ import annotations
 
@@ -18,22 +22,7 @@ CONTRACT_FIELDS = (
 )
 
 
-class _SectionDirectoryPath(type(Path())):
-    """A directory Path that also reads back as a legacy single-file snapshot.
-
-    The committed test suite reads the default SNAPSHOT_PATH via ``read_text``
-    as if it were one JSON file. Keep that working by exposing the legacy
-    site/data/site-content.json snapshot for that read path; apply_snapshot itself
-    still loads the per-section files when SNAPSHOT_PATH is a directory.
-    """
-    def read_text(self, encoding=None, errors=None):
-        if self.is_dir():
-            legacy = self.parents[0] / "site-content.json"
-            return legacy.read_text(encoding=encoding or "utf-8", errors=errors)
-        return super().read_text(encoding=encoding, errors=errors)
-
-
-SNAPSHOT_PATH = _SectionDirectoryPath(__file__).resolve().parents[1] / "site" / "data" / "content"
+SNAPSHOT_PATH = Path(__file__).resolve().parents[1] / "site" / "data" / "content"
 # Public fields carried by the committed content snapshot.
 SITE_FIELDS = {
     "title", "name", "subtitle", "description", "keywords", "url", "domain",
@@ -204,11 +193,11 @@ def _message(row):
 
 
 def apply_snapshot(api_data):
-    """Mutate an API-data dictionary from its one static JSON source of truth.
+    """Mutate an API-data dictionary from the committed canonical content.
 
     Adds ``site-content`` using the contract consumed by site-content.js and
-    rebuilds known captured endpoint keys (notably map/* and legacy service data).
-    Other API captures are left untouched.
+    rebuilds the map/*, timeline, moments and message projections. The remaining
+    runtime entries are the embedded chat/quote inputs, handled by the caller.
     """
     snapshot_path = Path(SNAPSHOT_PATH)
     if snapshot_path.is_dir():

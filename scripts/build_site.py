@@ -41,6 +41,11 @@ MAP_FIELDS = {
     "securityJsCode": "AMAP_SECURITY_CODE",
 }
 
+# Top-level API inputs that are not projections of canonical content. Everything
+# else in API_DATA is emitted by static_content.apply_snapshot(), so retired
+# response captures must not be loaded into the deployment bundle.
+EMBEDDED_DATA_KEYS = ("chat-data", "random_quote")
+
 
 def js_literal(value) -> str:
     """JSON is a valid JS object literal; escape the two JS line terminators."""
@@ -53,11 +58,12 @@ def js_literal(value) -> str:
 
 def write_album_id_module() -> None:
     """Generate an explicit allowlist from canonical site album records."""
-    content_path = ROOT / "site" / "data" / "site-content.json"
+    content_path = DATA / "content" / "albums.json"
     try:
-        data = json.loads(content_path.read_text(encoding="utf-8"))
-        ids = sorted({str(item.get("code") or item.get("id")) for item in data.get("albums", []) if isinstance(item, dict) and (item.get("code") or item.get("id"))})
-    except (OSError, json.JSONDecodeError):
+        raw = json.loads(content_path.read_text(encoding="utf-8"))
+        albums = raw if isinstance(raw, list) else raw.get("albums", []) if isinstance(raw, dict) else []
+        ids = sorted({str(item.get("code") or item.get("id")) for item in albums if isinstance(item, dict) and (item.get("code") or item.get("id"))})
+    except (OSError, ValueError, TypeError):
         ids = []
     target = WORKER / "src" / "album-ids.generated.js"
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -447,7 +453,8 @@ def main() -> None:
 
     print("3/4 Emitting API data module ...")
     api_data = {}
-    for path in sorted(DATA.glob("*.json")):
+    for stem in EMBEDDED_DATA_KEYS:
+        path = DATA / f"{stem}.json"
         text = path.read_text(encoding="utf-8")
         try:
             # Absolute site URLs inside captured data are rewritten too.

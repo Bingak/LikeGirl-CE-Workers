@@ -35,31 +35,33 @@ function safeEqual(a, b) {
   let diff = 0; for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
-const CAPTCHA_TTL = 120_000;
 const LOGIN_AUDIT_EVENT = "admin_login_success";
-// Simple four-digit SVG captcha: easy for people to read, still signed server-side.
-const CAPTCHA_ALPHABET = "0123456789";
-const captchaMac = (secret, origin, challenge, answer) => hmac(secret, `admin-captcha:v1:${origin}:${challenge}:${answer}`);
+// Cloudflare Turnstile: the token is single-use, so it is verified server-side on
+// every login attempt. The action ties a challenge to this specific admin form.
+const TURNSTILE_ACTION = "admin_login";
+const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const TURNSTILE_TIMEOUT_MS = 8_000;
 
-async function issueCaptcha(secret, origin) {
-  const random = crypto.getRandomValues(new Uint8Array(20));
-  const answer = Array.from(random.slice(0, 4), (byte) => CAPTCHA_ALPHABET[byte % CAPTCHA_ALPHABET.length]).join("");
-  const challenge = `${Date.now() + CAPTCHA_TTL}.${b64url(crypto.getRandomValues(new Uint8Array(16)))}`;
-  // Four large, upright digits with only a very faint background line.
-  const noise = `<path d="M10 40 H172"/>`;
-  const digits = Array.from(answer, (char, i) => `<text x="${28 + i * 42}" y="35" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700" fill="#31243e">${char}</text>`).join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="182" height="48" viewBox="0 0 182 48"><rect width="182" height="48" rx="8" fill="#f7f3fa"/><g fill="none" stroke="#e9e0ec" stroke-width="1">${noise}</g>${digits}</svg>`;
-  return { svg, token: `${challenge}.${await captchaMac(secret, origin, challenge, answer)}` };
-}
-
-async function verifyCaptcha(secret, origin, token, answer) {
-  if (typeof token !== "string" || !/^\d{13}\.[\w-]{22}\.[\w-]{43}$/.test(token) || typeof answer !== "string" || answer.length > 16) return false;
-  const [expires, nonce, signature] = token.split(".");
-  const now = Date.now();
-  if (Number(expires) <= now || Number(expires) > now + CAPTCHA_TTL) return false;
-  const normalized = answer.trim().toUpperCase();
-  if (normalized.length !== 4 || !Array.from(normalized).every((char) => CAPTCHA_ALPHABET.includes(char))) return false;
-  return safeEqual(signature, await captchaMac(secret, origin, `${expires}.${nonce}`, normalized));
+async function verifyTurnstile(env, request, token) {
+  if (!env.TURNSTILE_SECRET_KEY || !env.TURNSTILE_SITE_KEY) return { ok: false, configured: false };
+  if (typeof token !== "string" || !token.trim() || token.length > 2048) return { ok: false, configured: true };
+  const payload = { secret: env.TURNSTILE_SECRET_KEY, response: token };
+  const ip = request.headers.get("CF-Connecting-IP");
+  if (ip) payload.remoteip = ip;
+  let upstream;
+  try {
+    const options = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) };
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") options.signal = AbortSignal.timeout(TURNSTILE_TIMEOUT_MS);
+    upstream = await fetch(TURNSTILE_VERIFY_URL, options);
+  } catch {
+    return { ok: false, configured: true, unavailable: true };
+  }
+  let result = null;
+  try { result = await upstream.json(); } catch { /* invalid upstream response */ }
+  if (!upstream.ok || !result || typeof result !== "object") return { ok: false, configured: true, unavailable: true };
+  if (result.success !== true) return { ok: false, configured: true };
+  if (typeof result.action === "string" && result.action && result.action !== TURNSTILE_ACTION) return { ok: false, configured: true };
+  return { ok: true };
 }
 
 function cookieValue(request) {
@@ -410,21 +412,26 @@ export async function handleGitAdmin(request, env) {
   const origin = new URL(request.url).origin;
   if (path === "/api/admin/captcha") {
     if (method !== "GET") return json({ error: "Method not allowed" }, 405, { Allow: "GET" });
-    if (!env.ADMIN_SESSION_SECRET) return json({ error: "Human verification is not configured" }, 503);
-    return json(await issueCaptcha(env.ADMIN_SESSION_SECRET, origin));
+    if (!env.TURNSTILE_SECRET_KEY || !env.TURNSTILE_SITE_KEY) return json({ error: "Human verification is not configured" }, 503);
+    return json({ provider: "turnstile", siteKey: env.TURNSTILE_SITE_KEY, action: TURNSTILE_ACTION });
   }
   if (path === "/api/admin/login") {
     if (method !== "POST") return json({ error: "Method not allowed" }, 405);
     let body; try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400); }
-    if (!body || Object.keys(body).some((k) => !["role", "password", "captchaToken", "captchaAnswer"].includes(k)) || !["bing", "yoren"].includes(body.role) || typeof body.password !== "string") return json({ error: "Invalid login" }, 400);
-    if (!env.ADMIN_SESSION_SECRET) return json({ error: "Human verification is not configured" }, 503);
-    if (!await verifyCaptcha(env.ADMIN_SESSION_SECRET, origin, body.captchaToken, body.captchaAnswer)) return json({ error: "Invalid or expired captcha" }, 400);
+    if (!body || Object.keys(body).some((k) => !["role", "password", "turnstileToken"].includes(k)) || !["bing", "yoren"].includes(body.role) || typeof body.password !== "string") return json({ error: "Invalid login" }, 400);
+    if (!env.TURNSTILE_SECRET_KEY || !env.TURNSTILE_SITE_KEY) return json({ error: "Human verification is not configured" }, 503);
+    const verification = await verifyTurnstile(env, request, body.turnstileToken);
+    if (!verification.ok) {
+      if (!verification.configured) return json({ error: "Human verification is not configured" }, 503);
+      if (verification.unavailable) return json({ error: "Human verification is temporarily unavailable" }, 502);
+      return json({ error: "Invalid or expired captcha" }, 400);
+    }
     const configured = body.role === "bing" ? env.ADMIN_BING_PASS : env.ADMIN_YOREN_PASS;
     if (!configured) return json({ error: "Admin account is not configured" }, 503);
     if (!safeEqual(body.password, configured)) return json({ error: "Invalid credentials" }, 401);
     const payload = b64url(new TextEncoder().encode(JSON.stringify({ role: body.role, exp: Date.now() + ADMIN_SESSION_TTL * 1000 })));
     const token = `${payload}.${await hmac(env.ADMIN_SESSION_SECRET, payload)}`;
-    // Keep an auditable success event without logging secrets, IP addresses, or captcha data.
+    // Keep an auditable success event without logging secrets, IP addresses, or Turnstile tokens.
     console.info(LOGIN_AUDIT_EVENT, JSON.stringify({ role: body.role, at: new Date().toISOString() }));
     return json({ ok: true, role: body.role }, 200, { "Set-Cookie": `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${ADMIN_SESSION_TTL}` });
   }
