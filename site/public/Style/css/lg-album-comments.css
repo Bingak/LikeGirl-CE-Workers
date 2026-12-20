@@ -1,0 +1,272 @@
+/* Album detail comments — mirrors the message-board card language. */
+.lg-album-comments {
+    margin: 34px auto 12px;
+    width: min(940px, calc(100% - 32px));
+    padding: 26px clamp(18px, 3vw, 30px) 30px;
+    background: #fffdfa;
+    border-radius: 24px;
+    box-shadow: 0 18px 60px rgba(19, 14, 24, 0.1);
+    border: 1px solid rgba(211, 78, 114, 0.1);
+}
+
+.lg-album-comments__head {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.lg-album-comments__title {
+    margin: 0;
+    font-size: 1.18rem;
+    font-weight: 700;
+    color: #3c2f34;
+    letter-spacing: 0.02em;
+}
+
+.lg-album-comments__count {
+    font-size: 0.82rem;
+    color: #a29399;
+}
+
+.lg-album-comments__list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.lg-album-comment {
+    display: flex;
+    gap: 12px;
+    padding: 14px 16px;
+    background: #faf6f4;
+    border-radius: 16px;
+}
+
+.lg-album-comment--skeleton {
+    height: 68px;
+    background: linear-gradient(90deg, #f4ece9 25%, #fbf7f5 50%, #f4ece9 75%);
+    background-size: 200% 100%;
+    animation: lg-album-comment-shimmer 1.2s linear infinite;
+}
+
+@keyframes lg-album-comment-shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+}
+
+.lg-album-comment__avatar {
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #efe4e6;
+}
+
+.lg-album-comment__main {
+    flex: 1;
+    min-width: 0;
+}
+
+.lg-album-comment__head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 4px;
+}
+
+.lg-album-comment__name {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #4a3b41;
+}
+
+.lg-album-comment__time {
+    font-size: 0.76rem;
+    color: #ab9ba1;
+}
+
+.lg-album-comment__text {
+    font-size: 0.94rem;
+    line-height: 1.75;
+    color: #564449;
+    word-break: break-word;
+    white-space: pre-wrap;
+}
+
+.lg-album-comment__emoji {
+    height: 1.55em;
+    vertical-align: -0.32em;
+    margin: 0 1px;
+}
+
+.lg-album-comments__empty {
+    margin: 6px 0 0;
+    padding: 22px 0;
+    text-align: center;
+    font-size: 0.88rem;
+    color: #a29399;
+}
+
+.lg-album-comments__composer {
+    margin-top: 18px;
+    padding: 14px 16px 16px;
+    background: #faf6f4;
+    border-radius: 18px;
+}
+
+.lg-album-comments__tools {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.lg-album-comments__emoji-toggle {
+    border: 0;
+    background: #f3e7ea;
+    color: #8d5f6d;
+    font-size: 0.82rem;
+    padding: 6px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.lg-album-comments__emoji-toggle:hover {
+    background: #ecdbdf;
+    color: #c2456a;
+}
+
+.lg-album-comments__emoji-panel {
+    margin-bottom: 10px;
+    padding: 10px;
+    background: #fff;
+    border: 1px solid rgba(196, 160, 172, 0.28);
+    border-radius: 14px;
+}
+
+.lg-album-comments__emoji-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.lg-album-comments__emoji-tabs button {
+    border: 0;
+    background: #f5eef0;
+    color: #7b666d;
+    font-size: 0.76rem;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.lg-album-comments__emoji-tabs button.is-active {
+    background: #f2dfe5;
+    color: #c2456a;
+}
+
+.lg-album-comments__emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+    gap: 4px;
+    max-height: 208px;
+    overflow-y: auto;
+}
+
+.lg-album-comments__emoji-item {
+    border: 0;
+    background: transparent;
+    padding: 4px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.16s ease, transform 0.16s ease;
+}
+
+.lg-album-comments__emoji-item:hover {
+    background: #f6ecef;
+    transform: scale(1.06);
+}
+
+.lg-album-comments__emoji-item img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+    display: block;
+    margin: 0 auto;
+}
+
+.lg-album-comments__input {
+    width: 100%;
+    min-height: 78px;
+    resize: vertical;
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1px solid rgba(196, 160, 172, 0.28);
+    background: #fff;
+    font-size: 0.92rem;
+    line-height: 1.7;
+    color: #4a3b41;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.lg-album-comments__input:focus {
+    border-color: rgba(211, 78, 114, 0.5);
+    box-shadow: 0 0 0 3px rgba(211, 78, 114, 0.1);
+}
+
+.lg-album-comments__bottom {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.lg-album-comments__name {
+    flex: 1 1 160px;
+    min-width: 120px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(196, 160, 172, 0.28);
+    background: #fff;
+    font-size: 0.86rem;
+    color: #4a3b41;
+    outline: none;
+}
+
+.lg-album-comments__submit {
+    flex: none;
+    border: 0;
+    padding: 10px 22px;
+    border-radius: 999px;
+    background: #d34e72;
+    color: #fff;
+    font-size: 0.88rem;
+    cursor: pointer;
+    transition: filter 0.2s ease;
+}
+
+.lg-album-comments__submit:hover { filter: brightness(1.06); }
+.lg-album-comments__submit:disabled { opacity: 0.6; cursor: default; }
+
+.lg-album-comments__status {
+    margin: 8px 0 0;
+    min-height: 1.1em;
+    font-size: 0.78rem;
+    color: #a29399;
+}
+
+@media (max-width: 600px) {
+    .lg-album-comments {
+        width: calc(100% - 20px);
+        border-radius: 18px;
+        padding: 18px 14px 22px;
+    }
+
+    .lg-album-comment__avatar { width: 34px; height: 34px; }
+    .lg-album-comments__submit { width: 100%; }
+}

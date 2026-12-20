@@ -1,0 +1,45 @@
+{
+  "lovers": [
+    {
+      "name": "Yoren",
+      "label": "河南-南阳",
+      "coords": [
+        112.5283,
+        32.9907
+      ],
+      "avatar": "/uploads/me_yoren.jpg"
+    },
+    {
+      "name": "Bing",
+      "label": "河北-邯郸",
+      "coords": [
+        114.5391,
+        36.6256
+      ],
+      "avatar": "/uploads/me_bing.jpg"
+    }
+  ],
+  "loveStartDate": "2026-11-08 13:20:00",
+  "milestones": [
+    {
+      "date": "2026-11-08",
+      "title": "在一起啦",
+      "desc": "13:20 我们在一起的日子"
+    },
+    {
+      "date": "2026-11-30",
+      "title": "建站啦",
+      "desc": "陪伴是最长情的告白~"
+    },
+    {
+      "date": "2027-06-17",
+      "title": "Bing生日",
+      "desc": "每年 6 月 17 日"
+    },
+    {
+      "date": "2027-05-25",
+      "title": "Yoren生日",
+      "desc": "每年 5 月 25 日"
+    }
+  ]
+}

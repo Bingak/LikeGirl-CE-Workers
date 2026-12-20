@@ -1,0 +1,98 @@
+{
+  "status": "success",
+  "data": {
+    "id": 1,
+    "settings": {
+      "colors": {
+        "male": {
+          "bg": "#23C891",
+          "text": "#FFFFFF"
+        },
+        "female": {
+          "bg": "#303030",
+          "text": "#FFFFFF"
+        }
+      },
+      "avatars": {
+        "male": "/uploads/me_bing.jpg",
+        "female": "/uploads/me_yoren.jpg"
+      },
+      "customAvatar": true,
+      "dialogueName": "Yoren",
+      "endingText": "我们的故事，还在继续。",
+      "swapViewpoint": false
+    },
+    "dialogues": [
+      {
+        "role": "female",
+        "type": "text",
+        "content": "我是元宝🙂"
+      },
+      {
+        "role": "female",
+        "type": "image",
+        "content": "/uploads/me_chat_sticker_dog.jpg",
+        "thumbnail": "/uploads/me_chat_sticker_dog.jpg"
+      },
+      {
+        "role": "male",
+        "type": "image",
+        "content": "/uploads/me_chat_sticker_think.jpg",
+        "thumbnail": "/uploads/me_chat_sticker_think.jpg"
+      },
+      {
+        "role": "female",
+        "type": "text",
+        "content": "大佬 你是在河北上大学嘛"
+      },
+      {
+        "role": "female",
+        "type": "image",
+        "content": "/uploads/me_chat_sticker_cat_a.jpg",
+        "thumbnail": "/uploads/me_chat_sticker_cat_a.jpg"
+      },
+      {
+        "role": "male",
+        "type": "text",
+        "content": "是的学姐"
+      },
+      {
+        "role": "male",
+        "type": "text",
+        "content": "邯郸"
+      },
+      {
+        "role": "female",
+        "type": "text",
+        "content": "哦哦 那我俩差一个字"
+      },
+      {
+        "role": "female",
+        "type": "text",
+        "content": "我在河南上学"
+      },
+      {
+        "role": "female",
+        "type": "image",
+        "content": "/uploads/me_chat_sticker_cat_b.jpg",
+        "thumbnail": "/uploads/me_chat_sticker_cat_b.jpg"
+      },
+      {
+        "role": "male",
+        "type": "text",
+        "content": "挨着呢"
+      },
+      {
+        "role": "male",
+        "type": "image",
+        "content": "/uploads/me_chat_sticker_blue.jpg",
+        "thumbnail": "/uploads/me_chat_sticker_blue.jpg"
+      },
+      {
+        "role": "female",
+        "type": "text",
+        "content": "哈哈（๑・ω・๑）是的"
+      }
+    ]
+  }
+}
