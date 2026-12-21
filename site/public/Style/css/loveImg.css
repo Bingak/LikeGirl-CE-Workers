@@ -213,10 +213,11 @@
     display: block;
 }
 
-/* JS 注入的图片（.lg-photo / .lg-author__avatar）：与其他页面一致的淡入渐显。
-   只对合成器友好的 opacity 做动画，不再对几十张全尺寸照片逐帧计算 filter: blur()。
-   模糊滤镜需要在主线程/栅格线程重新绘制每个图层；滚动时批量触发会抢占帧预算，
-   看起来就像画面割裂、卡片只渲染了一半。单纯淡入不需要任何重绘。 */
+/* JS 注入的图片（.lg-photo / .lg-author__avatar）：与其他页面懒加载一致的模糊渐显。
+   用一次性 keyframes 动画代替常驻的 filter / will-change：
+   - 之前常驻 filter: blur(35px) + will-change + translateZ(0)，相册页 27 张图会一直占 27 个
+     合成层，且滚动中批量渐显时每帧都要对几十张大图做高斯模糊插值，这就是快速滑动的掉帧来源；
+   - 动画结束后元素回到「无滤镜、不提升合成层」的普通状态，渐显效果保留但不再拖慢滚动。 */
 .lg-photo,
 .lg-author__avatar {
     opacity: 0;
@@ -226,12 +227,12 @@
 .lg-photo.loaded,
 .lg-author__avatar.loaded {
     opacity: 1;
-    animation: lgPhotoReveal .6s ease-out;
+    animation: lgPhotoReveal .8s ease-in-out;
 }
 
 @keyframes lgPhotoReveal {
-    from { opacity: 0; }
-    to   { opacity: 1; }
+    from { opacity: 0; filter: blur(35px); }
+    to   { opacity: 1; filter: blur(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
