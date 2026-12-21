@@ -427,6 +427,13 @@
       function process(index) {
         var file = files[index];
         var row = rows[session.files.indexOf(file)];
+        var kind = mediaKind(file);
+        var compression = window.LGMediaCompression || {};
+        // 视频：压缩的同时从原文件提取真实时长与首帧封面，上传后一并写入照片记录。
+        // 之前批量上传只存了视频地址，没有封面和时长，后台/前台只能显示黑块。
+        var metadataTask = kind === 'video' && typeof compression.extractVideoMetadata === 'function'
+          ? compression.extractVideoMetadata(file).catch(function () { return null; })
+          : Promise.resolve(null);
         if (row) row._state.textContent = '压缩中…';
         return Promise.resolve().then(function () {
           return compress(file, quality, function (percent) {
@@ -437,11 +444,28 @@
           return post(prepared, folder, function (percent) {
             if (row) { row._fill.style.width = percent + '%'; row._state.textContent = '上传 ' + percent + '%'; }
           }).then(function (result) {
-            var item = { album_code: String(albumValue || ''), photo_url: result.url, photo_thumb: result.url,
-              photo_text: '', photo_date: todayString(), photo_location: '', photo_lng: 0, photo_lat: 0,
-              isVideo: String(result.type || prepared.type || '').indexOf('video/') === 0 || mediaKind(file) === 'video' };
-            added.push(item);
-            if (row) { row._fill.style.width = '100%'; row._state.textContent = '完成'; row.classList.add('is-done'); }
+            var isVideo = String(result.type || prepared.type || '').indexOf('video/') === 0 || kind === 'video';
+            return metadataTask.then(function (metadata) {
+              var coverTask = isVideo && metadata && metadata.poster
+                ? post(new File([metadata.poster], 'video-cover-' + Date.now() + '-' + index + '.jpg', { type: 'image/jpeg' }), folder)
+                    .then(function (poster) { return poster && poster.url ? poster.url : ''; })
+                    .catch(function () { return ''; })
+                : Promise.resolve('');
+              return coverTask.then(function (cover) {
+                var duration = isVideo && metadata && metadata.duration && typeof compression.formatVideoDuration === 'function'
+                  ? compression.formatVideoDuration(metadata.duration)
+                  : '';
+                var item = {
+                  album_code: String(albumValue || ''), photo_url: result.url,
+                  photo_thumb: cover || result.url,
+                  VideoCover: cover, video_cover: cover, video_duration: duration, duration: duration,
+                  photo_text: '', photo_date: todayString(), photo_location: '', photo_lng: 0, photo_lat: 0,
+                  isVideo: isVideo
+                };
+                added.push(item);
+                if (row) { row._fill.style.width = '100%'; row._state.textContent = '完成'; row.classList.add('is-done'); }
+              });
+            });
           });
         }).catch(function (error) {
           var message = (error && error.message) || '上传失败';

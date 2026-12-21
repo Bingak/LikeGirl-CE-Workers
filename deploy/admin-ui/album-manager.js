@@ -513,13 +513,33 @@
       if (thumbUrl) {
         if (video && !coverUrl && videoUrl) {
           var preview = el('video');
-          preview.src = videoUrl;
+          preview.src = videoUrl + '#t=0.1';
           preview.muted = true;
           preview.loop = false;
           preview.playsInline = true;
-          preview.preload = 'metadata';
+          preview.preload = 'auto';
+          // 没有已保存封面的旧视频：先显示默认封面，解码出首帧后立刻替换，绝不能留一块黑底。
+          preview.poster = '/Style/img/video-cover-default.webp';
           preview.setAttribute('muted', '');
           preview.setAttribute('playsinline', '');
+          var markReady = function () {
+            preview.removeAttribute('poster');
+            preview.classList.add('is-ready');
+          };
+          preview.addEventListener('loadedmetadata', function () {
+            try {
+              var duration = Number(preview.duration);
+              preview.currentTime = Number.isFinite(duration) && duration > 0 ? Math.min(0.1, duration / 2) : 0.1;
+            } catch (_) { /* ignore */ }
+          });
+          preview.addEventListener('seeked', markReady);
+          preview.addEventListener('loadeddata', function () { if (preview.currentTime > 0) markReady(); });
+          preview.addEventListener('error', function () {
+            preview.style.display = 'none';
+            if (!visual.querySelector('.album-manager__tile-placeholder')) {
+              visual.appendChild(el('span', 'album-manager__tile-placeholder', '▶'));
+            }
+          });
           visual.appendChild(preview);
         } else {
           var image = el('img');
