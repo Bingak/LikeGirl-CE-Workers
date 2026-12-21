@@ -19,7 +19,17 @@
       "!/assets/css/*",
       "!/assets/js/*",
       "!/Style/*",
-      "!/uploads/*",
+      // Uploads are mostly images, which the edge serves without a Worker
+      // invocation. Video/audio are deliberately NOT exempt: the Worker has to
+      // answer their Range requests itself, otherwise <video> cannot seek.
+      "!/uploads/*.jpg",
+      "!/uploads/*.jpeg",
+      "!/uploads/*.png",
+      "!/uploads/*.webp",
+      "!/uploads/*.avif",
+      "!/uploads/*.gif",
+      "!/uploads/*.svg",
+      "!/uploads/*.ico",
       "!/OwO/*",
       "!/*.css",
       "!/*.js",

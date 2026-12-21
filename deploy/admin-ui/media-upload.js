@@ -30,12 +30,32 @@
   }
 
   function chooseVideoMimeType(recorder) {
-    var candidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    // 优先 mp4(H.264/AAC)：MediaRecorder 直出的 mp4 自带 moov 时长表，浏览器能算出
+    // duration、seekable 是 [0, 真实时长]，进度条天然可拖。WebM 直出没有 EBML
+    // Duration（duration=Infinity、seekable=[0,null]），拖不动，只能当兜底。
+    var candidates = [
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      'video/mp4;codecs=avc1.4D401F,mp4a.40.2',
+      'video/mp4;codecs=avc1.640028,mp4a.40.2',
+      'video/mp4;codecs=avc1.42E01E',
+      'video/mp4',
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm'
+    ];
     if (!recorder || typeof recorder.isTypeSupported !== 'function') return '';
     for (var index = 0; index < candidates.length; index += 1) {
       if (recorder.isTypeSupported(candidates[index])) return candidates[index];
     }
     return '';
+  }
+
+  /** 从 MediaRecorder 的 mimeType 推断产物扩展名与 MIME。 */
+  function containerOf(mimeType) {
+    var value = String(mimeType || '').toLowerCase();
+    if (value.indexOf('mp4') >= 0) return { ext: '.mp4', type: 'video/mp4' };
+    if (value.indexOf('matroska') >= 0) return { ext: '.mkv', type: 'video/x-matroska' };
+    return { ext: '.webm', type: 'video/webm' };
   }
 
   function normalizeQuality(quality) {
@@ -79,9 +99,133 @@
     });
   }
 
-  function blobFile(blob, name) {
+  function blobFile(blob, name, mimeType) {
     var base = (name || 'video').replace(/\.[^.\/\\]+$/, '');
-    return new File([blob], base + '.webm', { type: blob.type || 'video/webm', lastModified: Date.now() });
+    var box = containerOf(mimeType || blob.type);
+    return new File([blob], base + box.ext, { type: box.type || blob.type || 'video/mp4', lastModified: Date.now() });
+  }
+
+  // ------------------------------------------------------- webm duration patch
+  // MediaRecorder 直出的 WebM 不写 EBML 的 Duration(0x4489)：浏览器据此算不出总时长，
+  // duration 恒为 Infinity，进度条比例是 NaN，拖动与 seek 全部失效（seekable 只有 [0,null]）。
+  // 这里在字节层补一个 Duration，让上传后的视频能被正常拖动。
+  function readEbmlVint(bytes, offset, stripMarker) {
+    var first = bytes[offset];
+    if (first === undefined || first === 0) return null;
+    var length = 1;
+    for (var i = 0; i < 8; i += 1) { if (first & (0x80 >> i)) { length = i + 1; break; } }
+    var value = stripMarker ? (first & (0xFF >> length)) : first;
+    var unknown = stripMarker && (first & (0xFF >> length)) === (0xFF >> length);
+    for (var j = 1; j < length; j += 1) {
+      var next = bytes[offset + j];
+      if (next === undefined) return null;
+      value = value * 256 + next;
+      if (next !== 0xFF) unknown = false;
+    }
+    return { length: length, value: value, unknown: unknown };
+  }
+
+  function encodeEbmlSize(value, minLength) {
+    var length = 1;
+    while (length < 8 && value >= Math.pow(2, 7 * length) - 1) length += 1;
+    if (minLength && length < minLength) length = minLength;
+    var out = new Uint8Array(length);
+    var rest = value;
+    for (var i = length - 1; i >= 0; i -= 1) { out[i] = rest & 0xFF; rest = Math.floor(rest / 256); }
+    out[0] |= 0x80 >> (length - 1);
+    return out;
+  }
+
+  /** 在 EBML 的 Info 段里写入 Duration（毫秒）。已有就覆写，没有就插入。失败返回 null。 */
+  function patchWebmDurationBytes(bytes, durationMs) {
+    var infoStart = -1, sizeStart = -1, sizeLen = 0, dataStart = -1, dataEnd = -1;
+    var offset = 0, guard = 0;
+    while (offset < bytes.length - 4 && guard < 200000) {
+      guard += 1;
+      var id = readEbmlVint(bytes, offset, false);
+      if (!id) break;
+      var idEnd = offset + id.length;
+      var size = readEbmlVint(bytes, idEnd, true);
+      if (!size) break;
+      var ds = idEnd + size.length;
+      if (id.value === 0x1549A966) { infoStart = offset; sizeStart = idEnd; sizeLen = size.length; dataStart = ds; dataEnd = ds + size.value; break; }
+      if (size.unknown) { offset = ds; continue; }
+      offset = ds + size.value;
+    }
+    if (infoStart < 0 || dataEnd > bytes.length) return null;
+
+    var existing = -1, existingSizeLen = 0, existingSizeVal = 0;
+    var cursor = dataStart;
+    while (cursor < dataEnd) {
+      var cid = readEbmlVint(bytes, cursor, false); if (!cid) break;
+      var csz = readEbmlVint(bytes, cursor + cid.length, true); if (!csz) break;
+      if (cid.value === 0x4489) { existing = cursor; existingSizeLen = csz.length; existingSizeVal = csz.value; break; }
+      cursor = cursor + cid.length + csz.length + csz.value;
+    }
+
+    if (existing >= 0) {
+      // 已有 Duration：按原宽度覆写，元素总长度不变，无需重排后续字节。
+      if (existingSizeVal !== 8 && existingSizeVal !== 4) return null;
+      var out = new Uint8Array(bytes);
+      var view = new DataView(out.buffer);
+      if (existingSizeVal === 8) view.setFloat64(existing + 2 + existingSizeLen, durationMs, false);
+      else view.setFloat32(existing + 2 + existingSizeLen, durationMs, false);
+      return out;
+    }
+
+    var element = new Uint8Array(11);
+    element[0] = 0x44; element[1] = 0x89; element[2] = 0x88;
+    new DataView(element.buffer).setFloat64(3, durationMs, false);
+    var newSize = encodeEbmlSize((dataEnd - dataStart) + element.length, sizeLen);
+    var merged = new Uint8Array(bytes.length + newSize.length + element.length - sizeLen);
+    var at = 0;
+    merged.set(bytes.subarray(0, sizeStart), at); at += sizeStart;
+    merged.set(newSize, at); at += newSize.length;
+    merged.set(element, at); at += element.length;
+    merged.set(bytes.subarray(dataStart), at);
+    return merged;
+  }
+
+  /** 给 webm 文件补写 Duration；任何异常都原样返回，绝不阻断上传。 */
+  function patchWebmDuration(file, seconds) {
+    if (!file || !file.size) return Promise.resolve(file);
+    var isWebm = /webm/i.test(file.type || '') || /\.webm$/i.test(file.name || '');
+    if (!isWebm) return Promise.resolve(file);
+    var durationMs = Math.round(Number(seconds) * 1000);
+    if (!Number.isFinite(durationMs) || durationMs <= 0) return Promise.resolve(file);
+    return file.arrayBuffer().then(function (buffer) {
+      var patched = patchWebmDurationBytes(new Uint8Array(buffer), durationMs);
+      if (!patched) return file;
+      return new File([patched], file.name || 'video.webm', {
+        type: file.type || 'video/webm',
+        lastModified: file.lastModified || Date.now()
+      });
+    }).catch(function () { return file; });
+  }
+
+  /**
+   * 取一个有限时长。无 Duration 的 WebM 上 video.duration 是 Infinity，
+   * 标准解法是把它 seek 到极大值，浏览器扫到结尾后就会算出真实时长。
+   */
+  function ensureFiniteDuration(video) {
+    if (Number.isFinite(video.duration) && video.duration > 0) return Promise.resolve(video.duration);
+    return new Promise(function (resolve) {
+      var settled = false;
+      var timer = window.setTimeout(function () { done(null); }, 6000);
+      function done(value) {
+        if (settled) return;
+        settled = true; window.clearTimeout(timer);
+        video.removeEventListener('timeupdate', onTime);
+        video.removeEventListener('durationchange', onTime);
+        // 探测时把播放头推到了末尾，复位回开头，否则后面的封面取帧会落在黑场。
+        if (value) { try { video.currentTime = 0; } catch (_) {} }
+        resolve(value);
+      }
+      function onTime() { if (Number.isFinite(video.duration) && video.duration > 0) done(video.duration); }
+      video.addEventListener('timeupdate', onTime);
+      video.addEventListener('durationchange', onTime);
+      try { video.currentTime = 1e101; } catch (_) { done(null); }
+    });
   }
 
   function compressVideo(file, quality, options) {
@@ -121,7 +265,10 @@
     }
 
     return waitForMetadata(video).then(function () {
-      var duration = Number(video.duration);
+      // 没有 Duration 的 WebM 上 video.duration 是 Infinity；先探出真实时长再决定能不能压。
+      return ensureFiniteDuration(video);
+    }).then(function (probed) {
+      var duration = Number(probed);
       if (!Number.isFinite(duration) || duration <= 0) {
         cleanup();
         return compressionResult(file, false, 'invalid-duration');
@@ -194,7 +341,7 @@
           var output = chunks.length ? new Blob(chunks, { type: mimeType.split(';')[0] }) : null;
           if (!output || !output.size) return resolve(compressionResult(file, false, 'encode-failed'));
           if (output.size >= file.size) return resolve(compressionResult(file, false, 'not-smaller'));
-          resolve(compressionResult(blobFile(output, file.name), true, '', file.size, output.type || mimeType));
+          resolve(compressionResult(blobFile(output, file.name, mimeType), true, '', file.size, output.type || mimeType));
         };
         video.addEventListener('timeupdate', function () {
           if (!video.duration) return;
@@ -416,7 +563,7 @@
   function videoReasonText(reason) {
     var reasons = {
       unsupported: '当前浏览器不支持在本地转码，已改为上传原视频',
-      'unsupported-codec': '当前浏览器不支持 WebM 录制，已改为上传原视频',
+      'unsupported-codec': '当前浏览器不支持视频录制，已改为上传原视频',
       'invalid-duration': '无法读取视频时长，已改为上传原视频',
       'duration-limit': '视频超过 10 分钟，已改为上传原视频',
       'video-track-missing': '无法读取视频画面，已改为上传原视频',
@@ -471,12 +618,15 @@
       }
       video.preload = 'auto'; video.muted = true; video.playsInline = true;
       video.onloadedmetadata = function () {
-        duration = Number(video.duration);
-        if (!Number.isFinite(duration) || duration <= 0) { finish(null); return; }
-        try {
-          // 避开开头黑场，取一个靠前但已有画面的时间点生成等比封面。
-          video.currentTime = Math.min(1, Math.max(0.01, duration * 0.1), duration * 0.5);
-        } catch (_) { if (video.readyState >= 2) capture(); }
+        // WebM 可能是 Infinity：先让浏览器扫到结尾拿到真实时长，再定位取封面。
+        ensureFiniteDuration(video).then(function (seconds) {
+          duration = Number(seconds);
+          if (!Number.isFinite(duration) || duration <= 0) { finish(null); return; }
+          try {
+            // 避开开头黑场，取一个靠前但已有画面的时间点生成等比封面。
+            video.currentTime = Math.min(1, Math.max(0.01, duration * 0.1), duration * 0.5);
+          } catch (_) { if (video.readyState >= 2) capture(); }
+        });
       };
       video.onseeked = capture;
       video.onloadeddata = function () { if (video.currentTime > 0) capture(); };
@@ -505,7 +655,23 @@
         } else {
           showStatus(videoReasonText(result.reason) + '，准备上传…', 100, false, 'compress');
         }
-        return result;
+        // MediaRecorder 直出的 WebM 没有 Duration，浏览器算不出总时长、进度条无法拖动。
+        // 用原始文件测出的真实时长把 Duration 写回字节里，再交给上传。
+        return metadataPromise.then(function (meta) {
+          var seconds = meta && meta.duration;
+          if (!seconds) return result;
+          return patchWebmDuration(result.file, seconds).then(function (patched) {
+            if (patched === result.file) return result;
+            return {
+              file: patched,
+              compressed: result.compressed,
+              reason: result.reason,
+              inputBytes: result.inputBytes,
+              outputBytes: patched.size,
+              mimeType: patched.type || result.mimeType
+            };
+          });
+        });
       });
     } else {
       prepare = imageAsWebp(file, quality).then(function (optimized) { return { file: optimized, compressed: optimized !== file, reason: '' }; });
@@ -629,7 +795,7 @@
     qualityRow.appendChild(label); qualityRow.appendChild(output); card.appendChild(qualityRow);
 
     var note = document.createElement('span'); note.className = 'media-folder-hint';
-    note.textContent = '默认 70%，数值越小文件越小，数值越大画质越好。图片统一转为 WebP（浏览器不支持时回退 JPG），动图与 SVG 保留原文件；视频在浏览器内以 WebM 重新编码。';
+    note.textContent = '默认 70%，数值越小文件越小，数值越大画质越好。图片统一转为 WebP（浏览器不支持时回退 JPG），动图与 SVG 保留原文件；视频在浏览器内重新编码为 MP4（浏览器不支持时回退 WebM）。';
     card.appendChild(note);
     return card;
   }
@@ -705,9 +871,14 @@
     DEFAULT_QUALITY: DEFAULT_QUALITY,
     videoCompressionSupport: videoCompressionSupport,
     chooseVideoMimeType: chooseVideoMimeType,
+    containerOf: containerOf,
+    patchWebmDuration: patchWebmDuration,
+    ensureFiniteDuration: ensureFiniteDuration,
     normalizeQuality: normalizeQuality,
     videoBitrate: videoBitrate,
     compressVideo: compressVideo,
+    extractVideoMetadata: extractVideoMetadata,
+    formatVideoDuration: formatVideoDuration,
     imageAsWebp: imageAsWebp,
     convertImage: convertImage
   };

@@ -87,6 +87,136 @@ function ensureDPlayer() {
     return _dplayerPromise;
 }
 
+    /* ------------------------------------------------------------------
+     * 进度条接管
+     * DPlayer 1.27.1 原生拖动有两个坑：
+     *   1) 拖动预览用 getBoundingClientRectViewLeft()（内部把 offset 缓存在
+     *      静态属性上，只算一次），松手提交又用同一套公式重算，坐标系一旦
+     *      偏移（弹窗 transform / 滚动锁 / 缩放）就会算错比例 → 进度条跳回。
+     *   2) 提交后立刻 seek，timeupdate 可能先带旧时间回来，把 bar 又刷回旧值。
+     * 这里在播放器容器的捕获阶段掐断原生 mousedown/touchstart，自己用
+     * 实时 getBoundingClientRect() 算比例，并在 seeked 之前锁住 bar 更新。
+     * ------------------------------------------------------------------ */
+    function fmtTime(sec) {
+        if (!isFinite(sec) || sec < 0) sec = 0;
+        var h = Math.floor(sec / 3600);
+        var m = Math.floor((sec - h * 3600) / 60);
+        var s = Math.floor(sec - h * 3600 - m * 60);
+        var pad = function(n) { return n < 10 ? '0' + n : '' + n; };
+        return (h > 0 ? [h, pad(m), pad(s)] : [m, pad(s)]).join(':');
+    }
+
+    function installSeekFix(player) {
+        if (!player || !player.template) return;
+        var wrap = player.template.playedBarWrap;
+        if (!wrap || wrap.dataset.seekFix === '1') return;
+        wrap.dataset.seekFix = '1';
+
+        // 捕获阶段挂在祖先上：目标元素自身的 capture 标记不改变监听顺序，
+        // 只有祖先捕获才能稳定抢在原生（绑在 wrap 冒泡阶段）之前。
+        var host = wrap.closest('.video-modal-player') || wrap.parentNode;
+        if (!host) return;
+
+        var dragging = false;
+        var unlockTimer = null;
+
+        function dur() {
+            var d = player.video && player.video.duration;
+            return (typeof d === 'number' && isFinite(d) && d > 0) ? d : 0;
+        }
+
+        function ratioAt(clientX) {
+            var rect = wrap.getBoundingClientRect();
+            if (!rect.width) return 0;
+            var r = (clientX - rect.left) / rect.width;
+            return r < 0 ? 0 : (r > 1 ? 1 : r);
+        }
+
+        function paint(r) {
+            var total = dur();
+            var t = total * r;
+            try { player.bar.set('played', r, 'width'); } catch (e) {}
+            if (player.template.ptime) player.template.ptime.innerHTML = fmtTime(t);
+            var tip = player.template.playedBarTime;
+            if (tip) {
+                tip.style.left = Math.round(r * wrap.clientWidth - (t >= 3600 ? 25 : 20)) + 'px';
+                tip.innerText = fmtTime(t);
+                tip.classList.remove('hidden');
+            }
+        }
+
+        function lockBar() {
+            player.moveBar = true;
+            if (unlockTimer) clearTimeout(unlockTimer);
+            unlockTimer = setTimeout(unlockBar, 2000);
+            player.video.addEventListener('seeked', unlockBar);
+        }
+
+        function unlockBar() {
+            player.video.removeEventListener('seeked', unlockBar);
+            if (unlockTimer) { clearTimeout(unlockTimer); unlockTimer = null; }
+            player.moveBar = false;
+        }
+
+        function commit(r) {
+            var total = dur();
+            if (!total) return;
+            var target = total * r;
+            // 贴着片尾留 50ms，避免 seek 到 duration 触发 ended 又回到 0
+            if (target > total - 0.05) target = Math.max(0, total - 0.05);
+            lockBar();
+            try { player.video.currentTime = target; } catch (e) {}
+            try { player.bar.set('played', r, 'width'); } catch (e) {}
+            if (player.template.ptime) player.template.ptime.innerHTML = fmtTime(target);
+        }
+
+        function pointX(e) {
+            if (e.touches && e.touches.length) return e.touches[0].clientX;
+            if (e.changedTouches && e.changedTouches.length) return e.changedTouches[0].clientX;
+            return e.clientX;
+        }
+
+        function onDown(e) {
+            var t = e.target;
+            if (!t || (t !== wrap && !wrap.contains(t))) return;
+            if (!dur()) return;
+            e.stopPropagation();
+            if (e.cancelable) e.preventDefault();
+            dragging = true;
+            paint(ratioAt(pointX(e)));
+            document.addEventListener('mousemove', onMove, true);
+            document.addEventListener('mouseup', onUp, true);
+            document.addEventListener('touchmove', onMove, { capture: true, passive: false });
+            document.addEventListener('touchend', onUp, true);
+            document.addEventListener('touchcancel', onUp, true);
+        }
+
+        function onMove(e) {
+            if (!dragging) return;
+            e.stopPropagation();
+            if (e.cancelable) e.preventDefault();
+            paint(ratioAt(pointX(e)));
+        }
+
+        function onUp(e) {
+            if (!dragging) return;
+            dragging = false;
+            document.removeEventListener('mousemove', onMove, true);
+            document.removeEventListener('mouseup', onUp, true);
+            document.removeEventListener('touchmove', onMove, { capture: true, passive: false });
+            document.removeEventListener('touchend', onUp, true);
+            document.removeEventListener('touchcancel', onUp, true);
+            var r = ratioAt(pointX(e));
+            paint(r);
+            commit(r);
+            var tip = player.template.playedBarTime;
+            if (tip) setTimeout(function() { tip.classList.add('hidden'); }, 600);
+        }
+
+        host.addEventListener('mousedown', onDown, true);
+        host.addEventListener('touchstart', onDown, { capture: true, passive: false });
+    }
+
     async function openVideo(url, cover) {
         if (_isOpen || _isClosing) return;
 
@@ -137,6 +267,8 @@ function ensureDPlayer() {
             container: document.getElementById('dplayer'),
             video: { url: url, pic: cover }
         });
+
+        installSeekFix(dp);
 
         // 步骤 2：元数据就绪 → 确定方向 → 动态比例 → 面板弹入
         dp.on('loadedmetadata', function() {

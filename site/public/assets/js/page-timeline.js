@@ -59,6 +59,29 @@
             })[char]);
         },
 
+        /** 视频封面默认图（历史脏数据里 thumbUrl 可能是视频地址）。 */
+        DEFAULT_VIDEO_COVER: '/Style/img/video-cover-default.webp',
+
+        /**
+         * 判断一个地址是否是可播放的视频文件（用于识别被误当封面的脏数据）。
+         * @param {string} value
+         * @returns {boolean}
+         */
+        isVideoFileUrl(value) {
+            return /\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(String(value == null ? '' : value));
+        },
+
+        /**
+         * 解析视频封面：为空或是视频文件地址时回退默认封面。
+         * @param {string} value
+         * @returns {string}
+         */
+        resolveVideoCover(value) {
+            const url = String(value == null ? '' : value).trim();
+            if (!url || this.isVideoFileUrl(url)) return this.DEFAULT_VIDEO_COVER;
+            return url;
+        },
+
         /**
          * 计算相对时间
          * @param {string} year
@@ -322,6 +345,13 @@
     // ============================================
     // 卡片内容生成器
     // ============================================
+
+    // 无自定义签章时的默认文案。
+    // 必须含中文：字体栈是 'Dancing Script', 'Liu Jian Mao Cao', cursive，
+    // Dancing Script 只有拉丁字形，纯拉丁文案（如 'By Bing'）会全部落在它上面，
+    // 中文手写体永远不触发，视觉就与参考站不一致。
+    const SIGNATURE_FALLBACK = '— — ——与你，不止今天';
+
     const CardGenerator = {
         _authors: {},
 
@@ -339,7 +369,9 @@
          * @returns {string}
          */
         getPublisherHeader(item) {
-            const author = this._authors[item.author_id] || {};
+            const author = this._authors[item.author_id] || this._authors[item.author] || {};
+            const authorName = author.name || item.author_name || '';
+            const authorAvatar = author.avatar || item.author_avatar || '';
             const hasGender = author.gender === 'male' || author.gender === 'female';
             const genderIcon = author.gender === 'male' ? 'ph-gender-male' : 'ph-gender-female';
             const genderClass = author.gender === 'male' ? 'male' : 'female';
@@ -370,11 +402,11 @@
                     <div class="lgnewui-time-line-card-header-top">
                         <div class="lg-author${hasGender ? ' show-gender' : ''}">
                             <div class="lg-author__ring">
-                                <img src="${author.avatar || ''}" class="lg-author__avatar">
+                                <img src="${Utils.escapeAttr(authorAvatar)}" class="lg-author__avatar" alt="${Utils.escapeAttr(authorName)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.classList.add('loaded');this.src='/uploads/me_bing.jpg';">
                                 ${hasGender ? `<div class="lg-author__badge ${genderClass}"><i class="ph-bold ${genderIcon}"></i></div>` : ''}
                             </div>
                             <div class="lg-author__text">
-                                <span class="lg-author__name">${author.name || ''}</span>
+                                <span class="lg-author__name">${authorName}</span>
                                 <div class="lgnewui-timeline-capsule style-contrast">
                                     <div class="lgnewui-timeline-capsule-icon-box"><i class="ph-bold ${eventType.icon}"></i></div>
                                     <span class="lgnewui-timeline-capsule-label">${eventType.name}</span>
@@ -439,6 +471,14 @@
 
             const likeHtml = '';
 
+            // 签章兜底：优先自定义签章 → 站点默认文案（text / text-image / image 三个分支共用）
+            // 默认文案与参考站渲染结果保持一致（'— ' + '— ——与你，不止今天'），
+            // 中文部分会落到 'Liu Jian Mao Cao' 手写体，字体表现才与参考站一致；
+            // 不要退回 'By ' + 作者名，纯拉丁字符只会命中 Dancing Script，中文手写体永远不触发。
+            const signatureText = item.signature
+                ? ('— ' + item.signature)
+                : SIGNATURE_FALLBACK;
+
             switch (item.type) {
                 case 'text':
                     return `
@@ -450,7 +490,7 @@
                                 ${titleAndDesc}
                                 <div class="lgnewui-time-line-card-footer">
                                     <div class="lgnewui-time-line-quote-icon"><i class="ph-fill ph-quotes"></i></div>
-                                    <div class="lgnewui-time-line-signature">${item.signature ? ('— ' + item.signature) : '——与你，初心不忘'}</div>
+                                    <div class="lgnewui-time-line-signature">${signatureText}</div>
                                 </div>
                                 ${linkHtml}
                                 ${likeHtml}
@@ -471,7 +511,7 @@
                                 </div>` : ''}
                                 <div class="lgnewui-time-line-card-footer">
                                     <div class="lgnewui-time-line-quote-icon"><i class="ph-fill ph-quotes"></i></div>
-                                    <div class="lgnewui-time-line-signature">${item.signature ? ('— ' + item.signature) : '——与你，初心不忘'}</div>
+                                    <div class="lgnewui-time-line-signature">${signatureText}</div>
                                 </div>
                                 ${linkHtml}
                                 ${likeHtml}
@@ -497,6 +537,10 @@
                                     <img src="${item.mediaUrl}" loading="lazy" class="view-image-media" style="width:100%; height:100%; object-fit:cover; cursor:pointer;">
                                     ${imgMetaTags ? `<div class="lgnewui-tl-media-meta">${imgMetaTags}</div>` : ''}
                                 </div>
+                                <div class="lgnewui-time-line-card-footer">
+                                    <div class="lgnewui-time-line-quote-icon"><i class="ph-fill ph-quotes"></i></div>
+                                    <div class="lgnewui-time-line-signature">${signatureText}</div>
+                                </div>
                                 ${linkHtml}
                                 ${likeHtml}
                             </div>
@@ -504,18 +548,16 @@
                     </div>`;
 
                 case 'video':
-                    const videoCoverUrl = String(item.thumbUrl || '');
+                    // 封面兜底：thumbUrl 为空或是 .mp4/.webm 之类历史脏数据时，绝不塞进 <img src>，
+                    // 一律换成默认封面图；默认封面也加载失败时才露出 <video preload="metadata"> 取首帧。
+                    const videoCoverUrl = Utils.resolveVideoCover(item.thumbUrl);
                     const videoMetaUrl = Utils.escapeAttr(item.mediaUrl);
                     const videoMetaCover = Utils.escapeAttr(videoCoverUrl);
-                    const vidMeta = item.mediaMeta || {};
-                    const vidDuration = vidMeta.duration || item.duration || '';
-                    const vidResLabel = vidMeta.resolutionLabel || '';
-                    const vidMetaTags = [
-                        vidMeta.format ? `<span class="lgnewui-tl-media-meta-tag"><i class="ph-bold ph-film-strip"></i>${vidMeta.format}</span>` : '',
-                        vidResLabel ? `<span class="lgnewui-tl-media-meta-tag"><i class="ph-bold ph-monitor"></i>${vidResLabel}</span>` : (vidMeta.resolution ? `<span class="lgnewui-tl-media-meta-tag"><i class="ph-bold ph-frame-corners"></i>${vidMeta.resolution}</span>` : ''),
-                        vidMeta.fileSize ? `<span class="lgnewui-tl-media-meta-tag"><i class="ph-bold ph-database"></i>${vidMeta.fileSize}</span>` : '',
-                        vidDuration ? `<span class="lgnewui-tl-media-meta-tag"><i class="ph-bold ph-timer"></i>${vidDuration}</span>` : '',
-                    ].filter(Boolean).join('');
+                    // 用 opacity:0 而不是 display:none 藏着兜底 video：display:none 的视频很多浏览器
+                    // 不会预取 metadata，首帧就取不到；opacity:0 仍然会解码。
+                    const videoFallbackHtml = item.mediaUrl
+                        ? `<video src="${videoMetaUrl}" preload="metadata" muted playsinline style="width:100%; height:100%; object-fit:cover; pointer-events:none; position:absolute; inset:0; opacity:0;"></video>`
+                        : '';
                     return `
                     <div class="lgnewui-time-line-card ${extraClass}">
                         ${diffusedLights}
@@ -524,9 +566,13 @@
                             <div class="lgnewui-time-line-card-content">
                                 ${titleAndDesc}
                                 <div class="lgnewui-time-line-media-container video-player" role="button" tabindex="0" aria-label="播放视频：${Utils.escapeAttr(item.title || '时间轴视频')}" data-video-url="${videoMetaUrl}" data-video-cover="${videoMetaCover}" style="cursor:pointer; position:relative; overflow:hidden; border-radius:12px; height:256px;">
-                                    ${videoCoverUrl ? `<img src="${videoMetaCover}" loading="lazy" alt="${Utils.escapeAttr(item.title || '视频封面')}" onerror="this.onerror=null;this.src='/Style/img/video-cover-default.webp';" style="width:100%; height:100%; object-fit:cover;">` : `<video src="${videoMetaUrl}" preload="metadata" muted playsinline style="width:100%; height:100%; object-fit:cover; pointer-events:none;"></video>`}
+                                    <img src="${videoMetaCover}" loading="lazy" alt="${Utils.escapeAttr(item.title || '视频封面')}" onerror="this.onerror=null;var v=this.parentNode.querySelector('video');if(v){this.style.display='none';v.style.opacity='1';}" style="width:100%; height:100%; object-fit:cover;">
+                                    ${videoFallbackHtml}
                                     <div class="lgnewui-tl-video-play-icon"><i class="ph-fill ph-play"></i></div>
-                                    ${vidMetaTags ? `<div class="lgnewui-tl-media-meta">${vidMetaTags}</div>` : ''}
+                                </div>
+                                <div class="lgnewui-time-line-card-footer">
+                                    <div class="lgnewui-time-line-quote-icon"><i class="ph-fill ph-quotes"></i></div>
+                                    <div class="lgnewui-time-line-signature">${signatureText}</div>
                                 </div>
                                 ${linkHtml}
                                 ${likeHtml}
@@ -1260,6 +1306,13 @@
             html += '</div>';
             container.innerHTML = html;
 
+            // 头像渐显兜底：
+            // loveImg.css 给 .lg-photo / .lg-author__avatar 设了 opacity:0 + blur，
+            // 只有挂上 .loaded 才回到可见。相册/点滴页由 site-content.js 的 image()
+            // 和 LazyLoadManager 负责，时间轴的头像是本文件直接拼的裸 <img>，
+            // 没有任何监听，于是永远停在 opacity:0（图其实已经加载成功）。
+            this._revealAvatars(container);
+
             // 初始化音频播放器
             AudioManager.initAll();
 
@@ -1276,6 +1329,24 @@
                     }
                 });
             }
+        },
+
+        /**
+         * 给时间轴头像补 .loaded，解除 loveImg.css 的 opacity:0 渐显
+         * @param {HTMLElement} container
+         */
+        _revealAvatars(container) {
+            const avatars = container.querySelectorAll('.lg-author__avatar');
+            avatars.forEach(img => {
+                const reveal = () => img.classList.add('loaded');
+                // 已缓存/已解码的直接显示，避免错过 load 事件后永久透明
+                if (img.complete && img.naturalWidth > 0) {
+                    reveal();
+                } else {
+                    img.addEventListener('load', reveal, { once: true });
+                    img.addEventListener('error', reveal, { once: true });
+                }
+            });
         }
     };
 

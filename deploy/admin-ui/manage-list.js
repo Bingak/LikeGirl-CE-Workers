@@ -346,6 +346,11 @@
       if ('code' in next) next.code = String(Date.now());
       if ('timestamp' in next) next.timestamp = Math.floor(Date.now() / 1000);
       if (key === 'articles') next.author = (options.authorNames && options.authorNames[state.role]) || (options.accountNames && options.accountNames[state.role]) || state.role || '';
+      /* 栏目自有的默认值（时间轴默认发布时间、按编辑者位置补天气）由调用方补齐，
+       * 通用列表不猜业务语义。 */
+      if (typeof options.onCreateItem === 'function') {
+        try { options.onCreateItem(next, key, items); } catch (error) { if (window.console) console.warn('onCreateItem failed', error); }
+      }
       items.push(next);
       if (typeof options.setDirty === 'function') options.setDirty(true);
       expanded = items.length - 1;

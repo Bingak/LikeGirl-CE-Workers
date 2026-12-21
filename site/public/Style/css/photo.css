@@ -551,7 +551,11 @@ body {
     object-fit: cover;
     object-position: center;
     transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.7s linear, filter 0.7s linear, -webkit-filter 0.7s linear;
+    /* 与相册/点滴/留言页统一的懒加载渐显：初始透明+高斯模糊，加载完成加 .loaded 后清晰浮现。
+       translateZ(0) 把模糊层提到独立合成层，避免首屏批量渐显时拖慢滚动。 */
     filter: saturate(0.8) brightness(0.9) blur(35px);
+    opacity: 0;
+    transform: translateZ(0);
     background-color: #000000 !important;
     will-change: transform, filter;
     padding: 0 !important;

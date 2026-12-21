@@ -849,6 +849,13 @@ body {
     font-size: 20px;
     color: rgba(239, 68, 68, 0.8);
     transform: rotate(-2deg);
+    /* 窄屏长作者名/长签章不溢出：允许换行，并允许在 flex 行内收缩 */
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    text-align: right;
 }
 
 /* ============================================

@@ -55,7 +55,15 @@
     function image(parent, classes, url, alt) {
         if (!safeUrl(url)) return null;
         var el = add(parent, 'img', classes);
-        el.loading = 'lazy'; el.referrerPolicy = 'no-referrer'; setImage(el, url, alt);
+        el.loading = 'lazy'; el.decoding = 'async'; el.referrerPolicy = 'no-referrer'; setImage(el, url, alt);
+        // 与其他页面的懒加载渐变一致：图片解码完成后加 .loaded，CSS 里从模糊渐显。
+        // 若图片已缓存（complete），下一帧直接补上 .loaded，避免渐变卡住。
+        if (el.complete && el.naturalWidth > 0) {
+            el.classList.add('loaded');
+        } else {
+            el.addEventListener('load', function () { el.classList.add('loaded'); }, { once: true });
+            el.addEventListener('error', function () { el.classList.add('loaded'); }, { once: true });
+        }
         return el;
     }
     function video(parent, classes, url, alt, poster) {
@@ -67,20 +75,48 @@
         el.playsInline = true;
         el.setAttribute('muted', '');
         el.setAttribute('playsinline', '');
+        el.setAttribute('webkit-playsinline', '');
+        // preload 用 metadata：只取头部信息，不整段下载。
+        // 光靠 metadata 解不出画面，所以下面必须主动 seek 到 0.1s 才会触发 seeked/loadeddata，
+        // 否则 .loaded 永远加不上，缩略图停在 opacity:0 的黑块。
         el.preload = 'metadata';
-        var cover = safeUrl(poster);
-        if (cover) el.poster = cover;
-        el.src = safe;
-        el.addEventListener('loadeddata', function () { el.classList.add('loaded'); });
-        el.addEventListener('error', function () { el.classList.add('loaded'); });
+        // poster 只能是图片地址：脏数据里可能塞了视频地址，直接跳过。
+        // 没有可用封面时用默认封面兜底，解码慢也不会露出黑块。
+        var cover = poster && !isVideoUrl(poster) ? safeUrl(poster) : '';
+        el.poster = cover || DEFAULT_VIDEO_COVER;
+        // #t=0.1 让浏览器直接定位到第一帧，避免首帧是黑场。
+        el.src = safe + (safe.indexOf('#') >= 0 ? '' : '#t=0.1');
+        var revealed = false;
+        var reveal = function () {
+            if (revealed) return;
+            revealed = true;
+            el.classList.add('loaded');
+        };
+        var seekFirstFrame = function () {
+            // 拿到真实尺寸就按视频比例铺，别用固定的 9/16 裁掉画面。
+            if (el.videoWidth && el.videoHeight) el.style.aspectRatio = el.videoWidth + ' / ' + el.videoHeight;
+            try { el.currentTime = 0.1; } catch (e) { /* ignore */ }
+        };
+        el.addEventListener('loadeddata', reveal);
+        el.addEventListener('seeked', reveal);
+        el.addEventListener('canplay', reveal);
+        el.addEventListener('error', reveal);
+        if (el.readyState >= 2) reveal();
+        else if (el.readyState >= 1) seekFirstFrame();
+        else el.addEventListener('loadedmetadata', seekFirstFrame);
+        // 兜底：3 秒还没解码出来就先显示（有 poster 兜底图），别让卡片一直空着。
+        setTimeout(reveal, 3000);
         el.alt = text(alt);
         return el;
     }
     var VIDEO_EXT = /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp)$/i;
     var IMAGE_EXT = /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i;
+    // 历史脏数据里封面字段可能存的是视频地址，当 <img src> 用必然加载失败，统一回退到默认封面图。
+    var DEFAULT_VIDEO_COVER = '/Style/img/video-cover-default.webp';
     function cleanPath(value) { return text(value).trim().split(/[?#]/)[0]; }
     function isVideoUrl(value) { return VIDEO_EXT.test(cleanPath(value)); }
     function isImageUrl(value) { return IMAGE_EXT.test(cleanPath(value)); }
+    function imageSafe(url) { return url && isVideoUrl(url) ? DEFAULT_VIDEO_COVER : url; }
     function isVideoRow(row) {
         var flag = row.isVideo ?? row.is_video ?? row.photo_type ?? row.type;
         return flag === true || flag === 1 || flag === '1' || String(flag).toLowerCase() === 'video'
@@ -91,6 +127,14 @@
         var still = candidates.find(function (url) { return url && isImageUrl(url); });
         if (still) return still;
         return candidates.find(function (url) { return url && !isVideoUrl(url); }) || '';
+    }
+    function durationLabel(row) {
+        var raw = row && (row.video_duration ?? row.duration ?? row.photo_duration);
+        if (typeof raw === 'string' && raw.indexOf(':') >= 0) return raw.trim();
+        var seconds = Math.round(Number(raw) || 0);
+        if (!Number.isFinite(seconds) || seconds <= 0) return '';
+        var m = Math.floor(seconds / 60), s = seconds % 60;
+        return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
     }
     function collection(host, entries, render, empty) {
         if (!host) return;
@@ -175,7 +219,7 @@
         if (sameAuthor(author, config.maleName) || author.toLowerCase() === 'bing') return config.maleAvatar;
         return '';
     }
-    function cover(row) { return row.thumb || row.cover || row.image; }
+    function cover(row) { return imageSafe(row.thumb || row.cover || row.image); }
 
     var counter;
     function startCounter(start) {
@@ -653,10 +697,13 @@
                 var isVideo = isVideoRow(photo) || isVideoUrl(full);
                 var cover = isVideo ? (stillCover(photo) || '') : '';
                 return {
-                    thumb: isVideo ? (cover || full) : thumb,
+                    // 视频没有静态封面时 thumb 留空，交给 <video preload="metadata"> 取首帧兜底，
+                    // 绝不能把视频地址塞进 <img src>。
+                    thumb: isVideo ? (cover || '') : imageSafe(thumb),
                     full: full,
                     video: isVideo,
                     cover: cover,
+                    duration: isVideo ? durationLabel(photo) : '',
                     title: text(photo.photo_text || photo.title)
                 };
             });
@@ -665,10 +712,17 @@
         var fallback = cover(row);
         return safeUrl(fallback) ? [{ thumb: fallback, full: fallback, video: false, title: '' }] : [];
     }
-    // 整卡可点：卡片内部的链接/按钮保持各自行为，其余位置点击或回车都跳详情。
+    // 媒体区域自己处理点击（图片走 ViewImage、视频走 VideoModal），卡片跳转必须让路，
+    // 否则会「先弹预览、再跳相册」双重响应。
+    var CARD_JUMP_EXCLUDE = '.lg-photo-box, .lg-media, .lg-overlay';
+    // 整卡可点：卡片内部的链接/按钮/媒体区域保持各自行为，其余位置点击或回车都跳详情。
     function bindCardJump(card, href) {
         card.addEventListener('click', function (event) {
-            if (event.target.closest('a, button')) return;
+            var target = event.target;
+            if (!target || typeof target.closest !== 'function') return;
+            if (target.closest('a, button')) return;
+            // 显式排除媒体格子/媒体容器/+N 遮罩及其内部元素
+            if (target.closest(CARD_JUMP_EXCLUDE)) return;
             window.location.href = href;
         });
         card.addEventListener('keydown', function (event) {
@@ -733,12 +787,17 @@
                         box.dataset.videoUrl = photo.full;
                         box.dataset.videoCover = photo.cover || '';
                     }
-                    var media = photo.video && !photo.cover && isVideoUrl(photo.thumb)
-                        ? video(box, 'lg-photo', photo.thumb, photo.title || title, photo.cover)
-                        : image(box, 'lg-photo', photo.cover || photo.thumb, photo.title || title);
+                    // 视频无静态封面时走 <video preload="metadata"> 取首帧；有封面才用 <img>，
+                    // 且图片地址必须过 imageSafe，避免把视频地址塞进 <img src>。
+                    var media = photo.video && !photo.cover
+                        ? video(box, 'lg-photo', photo.full, photo.title || title, photo.cover)
+                        : image(box, 'lg-photo', imageSafe(photo.cover || photo.thumb), photo.title || title);
                     if (media && media.tagName === 'IMG' && safeUrl(photo.full)) media.dataset.original = photo.full;
                     if (photo.video) icon(box, 'lg-video-icon ph-play');
+                    if (photo.video && photo.duration) add(box, 'span', 'lg-video-duration', photo.duration);
                     box.addEventListener('click', function (event) {
+                        // 「+N」遮罩本身是 <a>，点它应该进相册详情，媒体处理器不能接管（否则 preventDefault 会掐掉跳转）。
+                        if (event.target && typeof event.target.closest === 'function' && event.target.closest('.lg-overlay')) return;
                         event.preventDefault();
                         event.stopPropagation();
                         if (photo.video) {
@@ -767,7 +826,8 @@
                         }
                     });
                     add(box, 'span', 'lg-file-size');
-                    watchFileSize(box, photo.thumb);
+                    // 视频没有静态封面时 thumb 为空，体积角标改用视频自身地址，避免角标整块消失。
+                    watchFileSize(box, photo.thumb || photo.full);
                     // 「+N」遮罩要叠在最后一格照片上，不能作为宫格的兄弟节点，
                     // 否则 grid-N 会多算一格、整块被撑成满屏。
                     if (index === last && gallery.length > 9) {
@@ -831,7 +891,7 @@
         var row = album || {}, title = row.title || row.name || '相册不存在';
         put(q('.lgnew-new-photo-head-title', header), title);
         if (config.title) document.title = title + ' — ' + config.title;
-        setImage(q('.lgnew-new-photo-head-hero-img', header), row.cover || row.image || row.thumb, title);
+        setImage(q('.lgnew-new-photo-head-hero-img', header), imageSafe(row.cover || row.image || row.thumb), title);
         var titleArea = q('.lgnew-new-photo-head-title-area', header);
         if (titleArea) {
             all('p, .lgnew-new-photo-head-desc', titleArea).forEach(function (el) { el.remove(); });
@@ -1034,7 +1094,8 @@
                     var slide = add(carousel, 'div', 'f-carousel__slide');
                     var img = add(slide, 'img', 'lazy');
                     img.draggable = false;
-                    img.setAttribute('data-src', safeUrl(url));
+                    // 轮播里若混进了视频地址，同样只能换成默认封面图，不能塞给 <img data-src>。
+                    img.setAttribute('data-src', safeUrl(imageSafe(url)));
                     img.alt = text(row.name);
                 });
             } else {

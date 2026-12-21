@@ -36,6 +36,8 @@ window.ImglistApp = (function() {
 
     const VIDEO_EXT = /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp)$/i;
     const IMAGE_EXT = /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i;
+    // 历史脏数据里 photo_thumb 可能存的是视频地址，当 <img src> 必然加载失败，统一回退默认封面图。
+    const DEFAULT_VIDEO_COVER = '/Style/img/video-cover-default.webp';
 
     function cleanUrl(value) {
         return String(value || '').trim().split(/[?#]/)[0];
@@ -47,6 +49,11 @@ window.ImglistApp = (function() {
 
     function isImageUrl(value) {
         return IMAGE_EXT.test(cleanUrl(value));
+    }
+
+    // 只允许图片地址进 <img src>，视频地址一律替换成默认封面。
+    function imageSafe(url) {
+        return url && isVideoUrl(url) ? DEFAULT_VIDEO_COVER : url;
     }
 
     function isVideoItem(item) {
@@ -66,13 +73,24 @@ window.ImglistApp = (function() {
         return candidates.find(url => url && !isVideoUrl(url)) || '';
     }
 
+    function videoDuration(item) {
+        const raw = item.video_duration ?? item.duration ?? item.photo_duration;
+        if (raw == null || raw === '') return '';
+        if (typeof raw === 'string' && raw.indexOf(':') >= 0) return raw.trim();
+        const seconds = Math.max(0, Math.round(Number(raw) || 0));
+        if (!Number.isFinite(seconds) || seconds <= 0) return '';
+        const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = seconds % 60;
+        const two = n => String(n).padStart(2, '0');
+        return (h ? two(h) + ':' : '') + two(m) + ':' + two(s);
+    }
+
     function buildCard(item) {
         const isVideo = isVideoItem(item);
         const videoUrl = videoSource(item);
         const coverUrl = videoCover(item);
         const thumbSrc = isVideo
-            ? (coverUrl || videoUrl || item.photo_thumb || item.photo_url)
-            : (item.photo_thumb || item.photo_url);
+            ? (coverUrl || DEFAULT_VIDEO_COVER)
+            : imageSafe(item.photo_thumb || item.photo_url);
         const showInfo = item.photo_text || item.photo_byname || item.photo_date;
         const showInfoClass = (showInfo && grid.dataset.showInfo === 'true') ? ' show-info-default' : '';
 
@@ -88,7 +106,7 @@ window.ImglistApp = (function() {
         if (styleParts.length) cardStyle = ` style="${styleParts.join(';')}"`;
 
         const typeTag = isVideo
-            ? '<div class="tag type-tag"><i class="ph ph-video-camera"></i> 视频</div>'
+            ? `<div class="tag type-tag"><i class="ph ph-video-camera"></i> 视频${videoDuration(item) ? ' · ' + escHtml(videoDuration(item)) : ''}</div>`
             : '<div class="tag type-tag"><i class="ph ph-image"></i> 图文</div>';
         const locationTag = item.photo_location
             ? (item.photo_lng && item.photo_lat && item.photo_lng !== '0' && item.photo_lat !== '0'
@@ -99,8 +117,15 @@ window.ImglistApp = (function() {
         const infoBtn = showInfo ? '<button class="info-toggle-btn"><i class="ph ph-info"></i></button>' : '';
         const titleHtml = item.photo_text ? `<p class="title">${escHtml(item.photo_text)}</p>` : '';
         const mediaStyle = cardMinHeight ? ` style="min-height:${cardMinHeight}"` : '';
+        // 视频封面兜底：没有静态封面时用 <video> 取首帧。
+        // preload 用 metadata 而不是 auto —— auto 会把整段视频都拉下来，移动端流量爆炸；
+        // metadata + #t=0.1 + 主动 seek 只取首帧所需的那一小段 Range（Worker 已支持 Range）。
+        // 旧版写死 preload=metadata 却从不 seek，解码不出画面，loadeddata 永不触发，
+        // .loaded 加不上，卡片就一直是 opacity:0 的黑块。
+        const videoStillSrc = videoUrl ? videoUrl + '#t=0.1' : '';
+        // poster 兜底默认封面：解码慢或失败时至少显示占位图，而不是黑块。
         const mediaHtml = isVideo && !coverUrl
-            ? `<video class="bg-img video-thumb"${mediaStyle} src="${escHtml(videoUrl)}" muted playsinline preload="metadata" data-original="${escHtml(videoUrl)}"></video>`
+            ? `<video class="bg-img video-thumb"${mediaStyle} src="${escHtml(videoStillSrc)}" poster="${DEFAULT_VIDEO_COVER}" muted playsinline webkit-playsinline preload="metadata" data-original="${escHtml(videoUrl)}"></video>`
             : `<img class="bg-img lazy"${mediaStyle} data-src="${escHtml(thumbSrc)}" data-original="${escHtml(videoUrl || item.photo_url)}" alt="">`;
 
         // 头像
@@ -218,13 +243,39 @@ window.ImglistApp = (function() {
                     // 每张图片加载完成后触发 Masonry 重排
                     newItems.forEach(el => {
                         const media = el.querySelector('.bg-img');
-                        if (media) {
-                            const done = () => {
-                                media.classList.add('loaded');
-                                relayout();
+                        if (!media) return;
+                        const done = () => {
+                            media.classList.add('loaded');
+                            relayout();
+                        };
+                        if (media.tagName === 'VIDEO') {
+                            // 视频缩略图三步走：metadata → seek 到 0.1s → seeked/loadeddata 才出画面。
+                            // 少任何一步都会停在黑块（.loaded 没加上，CSS 里 opacity 一直是 0）。
+                            const seek = () => {
+                                // 有真实尺寸就按视频比例铺，别用固定的 9/16 裁掉画面。
+                                if (media.videoWidth && media.videoHeight) {
+                                    media.style.aspectRatio = media.videoWidth + ' / ' + media.videoHeight;
+                                }
+                                try { media.currentTime = 0.1; } catch (e) { /* ignore */ }
                             };
-                            media.addEventListener(media.tagName === 'VIDEO' ? 'loadeddata' : 'load', done, { once: true });
-                            if (media.tagName === 'VIDEO' && media.readyState >= 2) done();
+                            media.addEventListener('loadeddata', done, { once: true });
+                            media.addEventListener('seeked', done, { once: true });
+                            media.addEventListener('canplay', done, { once: true });
+                            media.addEventListener('error', done, { once: true });
+                            if (media.readyState >= 2) {
+                                seek();
+                                done();
+                            } else if (media.readyState >= 1) {
+                                seek();
+                            } else {
+                                media.addEventListener('loadedmetadata', seek, { once: true });
+                            }
+                            // 兜底：3 秒还没解码出来就先显示（poster 兜底图），别让卡片一直空着。
+                            setTimeout(done, 3000);
+                        } else {
+                            media.addEventListener('load', done, { once: true });
+                            media.addEventListener('error', done, { once: true });
+                            if (media.complete && media.naturalWidth > 0) done();
                         }
                     });
 

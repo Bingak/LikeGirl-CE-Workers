@@ -102,10 +102,20 @@
     var type = String(file && file.type || '').toLowerCase();
     return type.indexOf('video/') === 0 || isVideoUrl(file && file.name);
   }
+  function videoDuration(photo) {
+    var raw = photo && (photo.video_duration ?? photo.duration ?? photo.photo_duration);
+    if (raw == null || raw === '') return '';
+    var seconds = Number(raw);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      var api = window.LGMediaCompression || {};
+      return typeof api.formatVideoDuration === 'function' ? api.formatVideoDuration(seconds) : String(raw);
+    }
+    return String(raw).trim();
+  }
 
   function compress(file, quality) {
     var api = window.LGMediaCompression || {};
-    if (file.type.indexOf('video/') === 0 && typeof api.compressVideo === 'function') {
+    if (fileIsVideo(file) && typeof api.compressVideo === 'function') {
       return api.compressVideo(file, quality, {}).then(function (result) {
         return result && result.file ? result.file : file;
       });
@@ -480,7 +490,9 @@
       var ownerIndex = allAlbums.findIndex(function (album, index) { return matchesAlbum(first, album, index, allAlbums); });
       var owner = allAlbums[ownerIndex];
       if (!owner) { allStatus.textContent = '所选照片没有有效相册归属。'; return; }
-      owner.cover = String(first.photo_thumb || first.photo_url || '');
+      var cover = coverSource(first) || (!isVideoPhoto(first) ? String(first.photo_thumb || first.photo_url || '') : '');
+      if (!cover) { allStatus.textContent = '这段视频还没有可用封面，请等自动封面生成后再试。'; return; }
+      owner.cover = cover;
       dirty(); rerender();
       allStatus.textContent = '已把该照片设为「' + (albumTitle(owner) || '未命名相册') + '」的封面，记得点击「保存到线上」生效。';
     }
@@ -521,7 +533,7 @@
       } else {
         visual.appendChild(el('span', 'album-manager__tile-placeholder', '▧'));
       }
-      if (video) visual.appendChild(el('span', 'album-manager__video-badge', '▶ 视频'));
+      if (video) visual.appendChild(el('span', 'album-manager__video-badge', '▶ 视频' + (videoDuration(photo) ? ' · ' + videoDuration(photo) : '')));
       node.appendChild(visual);
 
       var meta = el('div', 'album-manager__tile-meta');
@@ -786,28 +798,50 @@
       picker.addEventListener('change', function () {
         var files = Array.prototype.slice.call(picker.files || []);
         if (!files.length) return;
-        var quality = (window.LGMediaCompression && window.LGMediaCompression.DEFAULT_QUALITY) || 0.7;
+        var compression = window.LGMediaCompression || {};
+        var quality = compression.DEFAULT_QUALITY || 0.7;
         var chain = Promise.resolve();
         var added = 0;
         setStatus(details, '正在处理 1 / ' + files.length + '…');
         files.forEach(function (file, index) {
           chain = chain.then(function () {
-            return compress(file, quality).then(function (prepared) {
-              return upload(prepared, albumCode(album) || FOLDER);
-            }).then(function (result) {
-              photos().push({
-                id: nextPhotoId(photos()),
-                album_code: albumCode(album),
-                photo_url: result.url,
-                photo_thumb: result.url,
-                photo_text: '',
-                photo_date: todayString(),
-                photo_location: '',
-                photo_lng: 0,
-                photo_lat: 0,
-                isVideo: String(result.type || prepared.type || file.type).indexOf('video/') === 0 || fileIsVideo(file)
+            var originalIsVideo = fileIsVideo(file);
+            var metadataTask = originalIsVideo && typeof compression.extractVideoMetadata === 'function'
+              ? compression.extractVideoMetadata(file).catch(function () { return null; })
+              : Promise.resolve(null);
+            return Promise.all([compress(file, quality), metadataTask]).then(function (prepared) {
+              var optimized = prepared[0];
+              var metadata = prepared[1];
+              var isVideo = originalIsVideo || String(optimized.type || file.type || '').toLowerCase().indexOf('video/') === 0;
+              return upload(optimized, albumCode(album) || FOLDER).then(function (result) {
+                var posterTask = isVideo && metadata && metadata.poster
+                  ? upload(new File([metadata.poster], 'video-cover-' + Date.now() + '-' + index + '.jpg', { type: 'image/jpeg' }), albumCode(album) || FOLDER)
+                    .then(function (poster) { return poster && poster.url ? poster.url : ''; })
+                    .catch(function () { return ''; })
+                  : Promise.resolve('');
+                return posterTask.then(function (cover) {
+                  var duration = isVideo && metadata && metadata.duration && typeof compression.formatVideoDuration === 'function'
+                    ? compression.formatVideoDuration(metadata.duration)
+                    : '';
+                  photos().push({
+                    id: nextPhotoId(photos()),
+                    album_code: albumCode(album),
+                    photo_url: result.url,
+                    photo_thumb: cover || result.url,
+                    VideoCover: cover,
+                    video_cover: cover,
+                    video_duration: duration,
+                    duration: duration,
+                    photo_text: '',
+                    photo_date: todayString(),
+                    photo_location: '',
+                    photo_lng: 0,
+                    photo_lat: 0,
+                    isVideo: isVideo
+                  });
+                  added += 1;
+                });
               });
-              added += 1;
             });
           }).catch(function (error) {
             setStatus(details, '第 ' + (index + 1) + ' 张上传失败：' + ((error && error.message) || '未知错误'));

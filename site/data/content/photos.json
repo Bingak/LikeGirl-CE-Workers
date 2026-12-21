@@ -410,13 +410,18 @@
   {
     "album_code": "1796642579696",
     "photo_url": "https://img.lonelybing.top/file/Love/XiangCe/1797836580778_5c007fb93101.webm",
-    "photo_thumb": "https://img.lonelybing.top/file/Love/XiangCe/1797836580778_5c007fb93101.webm",
+    "photo_thumb": "/uploads/video-cover-1797836580778.webp",
     "photo_text": "",
     "photo_date": "2026-12-21",
     "photo_location": "",
     "photo_lng": 0,
     "photo_lat": 0,
     "isVideo": true,
-    "id": 35
+    "id": 35,
+    "VideoCover": "/uploads/video-cover-1797836580778.webp",
+    "video_cover": "/uploads/video-cover-1797836580778.webp",
+    "thumbUrl": "/uploads/video-cover-1797836580778.webp",
+    "video_duration": "00:17",
+    "duration": "00:17"
   }
 ]

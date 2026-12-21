@@ -46,6 +46,7 @@
     siteStartTime:'建站日期（我们的小世界）',
     timestamp:'时间戳', parent_id:'父留言编号', author:'作者', bodyHtml:'正文（HTML）', Value:'值', date:'日期',
     annual:'每年重复', updated_at:'更新时间', mediaUrl:'视频地址', thumbUrl:'视频封面', duration:'视频时长'
+    , weather:'天气', weatherIcon:'天气图标'
   };
   var VIDEO_EXT = /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp)$/i;
   function looksLikeVideoUrl(value) { return VIDEO_EXT.test(String(value || '').trim().split(/[?#]/)[0]); }
@@ -55,6 +56,67 @@
       hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
     }).formatToParts(date || new Date()).reduce(function (map, part) { map[part.type] = part.value; return map; }, {});
     return parts.year + '-' + parts.month + '-' + parts.day + ' ' + parts.hour + ':' + parts.minute;
+  }
+  // 时间轴卡片的天气图标走 phosphor（前台用 <i class="ph-fill ...">），
+  // 而天气接口给的是和风数字码，这里做一次映射，避免把 "100" 直接塞进 class。
+  var WEATHER_ICON_CODES = [
+    [[100, 150], 'ph-sun'],
+    [[101, 102, 103, 151, 152, 153], 'ph-cloud-sun'],
+    [[104, 154], 'ph-cloud'],
+    [[300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 350, 351, 399], 'ph-cloud-rain'],
+    [[400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 456, 457, 499], 'ph-cloud-snow'],
+    [[500, 501, 502, 503, 504, 507, 508, 509, 510, 511, 512, 513, 514, 515], 'ph-cloud-fog'],
+    [[302, 303], 'ph-cloud-lightning']
+  ];
+  function weatherIconFor(code) {
+    var numeric = Number(code);
+    if (!Number.isFinite(numeric)) return 'ph-cloud-sun';
+    // 雷暴码要先于普通降雨命中，否则 302/303 会被雨图标吃掉。
+    if (numeric === 302 || numeric === 303) return 'ph-cloud-lightning';
+    for (var i = 0; i < WEATHER_ICON_CODES.length; i += 1) {
+      if (WEATHER_ICON_CODES[i][0].indexOf(numeric) >= 0) return WEATHER_ICON_CODES[i][1];
+    }
+    return 'ph-cloud-sun';
+  }
+  // 编辑者位置：优先用当前登录账号在「位置」里配置的坐标，其次是浏览器定位。
+  function editorCoords() {
+    var loc = state.content && state.content.location;
+    var role = state.role === 'yoren' ? 'girl' : 'boy';
+    var person = loc && (loc[role] || loc[role === 'boy' ? 'girl' : 'boy']);
+    var pair = person && Array.isArray(person.coords) ? person.coords : null;
+    if (pair && pair.length === 2 && pair.every(function (v) { return v !== null && v !== undefined && v !== ''; })) {
+      var lng = Number(pair[0]), lat = Number(pair[1]);
+      if (Number.isFinite(lng) && Number.isFinite(lat)) return Promise.resolve({ lng: lng, lat: lat, city: person.city || person.label || '' });
+    }
+    if (!navigator.geolocation) return Promise.resolve(null);
+    return new Promise(function (resolve) {
+      var settled = false;
+      var finish = function (value) { if (!settled) { settled = true; resolve(value); } };
+      window.setTimeout(function () { finish(null); }, 8000);
+      navigator.geolocation.getCurrentPosition(function (position) {
+        finish({ lng: position.coords.longitude, lat: position.coords.latitude, city: '' });
+      }, function () { finish(null); }, { timeout: 8000, maximumAge: 600000 });
+    });
+  }
+  // 新建时间轴条目：发布时间默认此刻，天气按编辑者所在地补齐，编辑者不用手填。
+  function onCreateTimelineItem(next) {
+    next.date = adminSearchDate.localDateString(new Date());
+    if (!next.weather) {
+      editorCoords().then(function (point) {
+        if (!point) return null;
+        var query = 'slot=visitor&lat=' + point.lat + '&lng=' + point.lng + (point.city ? '&city=' + encodeURIComponent(point.city) : '');
+        return request('/services/weather.php?' + query, { headers: { Accept: 'application/json' } }).then(function (payload) {
+          var weather = payload && payload.data;
+          if (!weather || weather.temp == null) return;
+          next.weather = String(weather.desc || '天气') + ' ' + Math.round(Number(weather.temp)) + '°';
+          next.weatherIcon = weatherIconFor(weather.icon);
+          if (!next.city && weather.city) next.city = String(weather.city);
+          if (!Array.isArray(next.coords) || next.coords.every(function (v) { return v === null || v === undefined || v === ''; })) next.coords = [point.lng, point.lat];
+          setDirty(true);
+          if (state.active === 'timeline') renderSection('timeline');
+        });
+      }).catch(function () { /* 天气只是锦上添花，拿不到就不写，不阻塞新建 */ });
+    }
   }
   var accountNames = { bing: 'LonelyBing', yoren: 'LonelyYoren' };
   // 内容作者的展示名：相册/文章默认写 Bing、Yoren（accountNames 是账号显示名，仅用于登录身份）。
@@ -1589,6 +1651,8 @@
           isOtherOwner: isOtherOwner,
           accountNames: accountNames,
           authorNames: authorNames,
+          // 时间轴新建时自动补发布时间与天气，其余栏目沿用通用默认值。
+          onCreateItem: sectionKey === 'timeline' ? onCreateTimelineItem : null,
           // 留言只能来自前台访客，后台不允许凭空新建条目。
           allowCreate: sectionKey !== 'messages',
           emptyText: sectionKey === 'messages' ? '还没有访客留言。' : ''

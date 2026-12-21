@@ -2981,8 +2981,28 @@ const initHeartInteraction = () => {
     };
 };
 
+// 相册字段归一化。
+// 相册数据有两条来源：/assets/map-api.php?module=all 的 map_all.albums（worker 的
+// mapAlbum 产出 name/image/thumb），以及首屏内联的 __LG_BOOTSTRAP__.albums
+// （site-content 里的原始行，字段是 title/cover）。lg-map 只认一套字段时，
+// 走 bootstrap 那条路就会把标题渲染成 undefined。这里统一读出来。
+const normalizeMapAlbum = (album) => {
+    if (!album || typeof album !== 'object') return album;
+    const cover = album.thumb || album.image || album.cover || '';
+    const count = Number(album.photoCount || album.count || 0) || 0;
+    return Object.assign({}, album, {
+        name: album.name || album.title || '',
+        title: album.title || album.name || '',
+        thumb: cover,
+        image: cover,
+        photoCount: count,
+        count: count
+    });
+};
+
 // 创建相册标记
 const createAlbumMarker = (album) => {
+    album = normalizeMapAlbum(album);
     const markerContent = document.createElement('div');
     markerContent.className = 'album-marker';
     // 相册标记的头像就是相册封面；后台没单独设封面时用相册第一张照片，
@@ -3002,27 +3022,28 @@ const createAlbumMarker = (album) => {
 
 // 创建相册信息窗口 - 堆叠照片风格
 const createAlbumInfoWindow = (album) => {
+    album = normalizeMapAlbum(album);
     const locationShort = album.city ? (album.city.split('·')[1] || album.city).trim() : '';
     const detailUrl = album.code ? `album-detail.php?code=${album.code}` : '';
-    const coverImg = album.thumb || album.image;
+    const coverImg = album.thumb || album.image || album.cover || '';
     const geoCount = album.photoCount || 0;
 
     const cardContent = `
         <div class="album-stack-card">
             <div class="alb-stack">
-                <div class="alb-cover" style="background-image: url('${coverImg}')"></div>
+                <div class="alb-cover" style="background-image: url('${escapeMapText(coverImg)}')"></div>
             </div>
             <div class="alb-info">
                 <div class="alb-header">
-                    <span class="alb-title">${album.name}</span>
+                    <span class="alb-title">${escapeMapText(album.name)}</span>
                     ${album.count ? `<span class="alb-count">${album.count} P</span>` : ''}
                 </div>
                 <div class="alb-meta">
-                    ${album.date ? `<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg><i class="alb-text">${album.date}</i></span>` : ''}
-                    ${locationShort ? `<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"></path><circle cx="12" cy="10" r="3"></circle></svg><i class="alb-text">${locationShort}</i></span>` : ''}
+                    ${album.date ? `<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg><i class="alb-text">${escapeMapText(album.date)}</i></span>` : ''}
+                    ${locationShort ? `<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"></path><circle cx="12" cy="10" r="3"></circle></svg><i class="alb-text">${escapeMapText(locationShort)}</i></span>` : ''}
                 </div>
                 ${geoCount > 0 ? `<div class="alb-actions">
-                    <button class="alb-expand-btn" data-album-code="${album.code}" data-album-name="${album.name}">
+                    <button class="alb-expand-btn" data-album-code="${escapeMapText(album.code)}" data-album-name="${escapeMapText(album.name)}">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
                         定位 · ${geoCount}
                     </button>

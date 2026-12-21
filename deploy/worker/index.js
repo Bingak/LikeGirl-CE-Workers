@@ -169,10 +169,19 @@ function apiGet(path, params, data = API_DATA) {
         if (da !== db) return da < db ? 1 : -1;
         return (Number(b.id) || 0) - (Number(a.id) || 0);
       })
-      .map((p, i) => ({ id: p.id ?? i + 1, photo_text: p.photo_text ?? p.title ?? '', photo_url: p.photo_url ?? p.url ?? '',
-        photo_thumb: p.photo_thumb ?? p.thumb ?? p.url ?? '', photo_date: p.photo_date ?? p.date ?? '',
-        photo_location: p.photo_location ?? p.location ?? '', isVideo: !!(p.isVideo ?? p.is_video),
-        photo_lat: p.photo_lat ?? p.lat ?? null, photo_lng: p.photo_lng ?? p.lng ?? null }));
+      .map((p, i) => {
+        const videoUrl = p.photo_url ?? p.video_url ?? p.url ?? '';
+        const videoExt = /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp)$/i;
+        const isVideo = !!(p.isVideo ?? p.is_video) || videoExt.test(String(videoUrl).split(/[?#]/)[0]);
+        const still = [p.VideoCover, p.video_cover, p.thumbUrl, p.thumb, p.photo_thumb].find(url => url && !videoExt.test(String(url).split(/[?#]/)[0])) || '';
+        const duration = isVideo ? String(p.video_duration ?? p.duration ?? p.photo_duration ?? '') : '';
+        return { id: p.id ?? i + 1, photo_text: p.photo_text ?? p.title ?? '', photo_url: videoUrl,
+          photo_thumb: isVideo && still ? still : (p.photo_thumb ?? p.thumb ?? videoUrl),
+          photo_date: p.photo_date ?? p.date ?? '', photo_location: p.photo_location ?? p.location ?? '',
+          isVideo, photo_type: isVideo ? 1 : 0, VideoCover: isVideo ? still : '', video_cover: isVideo ? still : '',
+          thumbUrl: isVideo ? still : '', video_duration: duration, duration,
+          photo_lat: p.photo_lat ?? p.lat ?? null, photo_lng: p.photo_lng ?? p.lng ?? null };
+      });
     if (photos.length) {
       const videos = photos.filter(p => p.isVideo).length, total = photos.length;
       return jsonResponse({ code: 200, msg: "ok", data: {
@@ -346,6 +355,88 @@ function withSiteHeaders(response, extra = {}, cacheControl = "no-store") {
   });
 }
 
+const RANGE_PATTERN = /^bytes=(\d*)-(\d*)$/i;
+
+/**
+ * Parse a single-range "bytes=" header against a known object size.
+ * Returns {start, end} for a satisfiable window, {unsatisfiable: true} for a
+ * window past EOF, or null when the header is not a range we can honour.
+ */
+function parseByteRange(header, size) {
+  if (!header || !Number.isFinite(size) || size <= 0) return null;
+  const match = RANGE_PATTERN.exec(String(header).trim());
+  if (!match) return null;
+  const [, rawStart, rawEnd] = match;
+  if (rawStart === "" && rawEnd === "") return null;
+  let start;
+  let end;
+  if (rawStart === "") {
+    // "bytes=-N" asks for the trailing N bytes.
+    const tail = Number(rawEnd);
+    if (!Number.isFinite(tail) || tail <= 0) return null;
+    start = Math.max(0, size - tail);
+    end = size - 1;
+  } else {
+    start = Number(rawStart);
+    end = rawEnd === "" ? size - 1 : Math.min(Number(rawEnd), size - 1);
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  if (start >= size) return { unsatisfiable: true };
+  if (end < start) return null;
+  return { start, end };
+}
+
+/**
+ * Serve a static binary with real byte-range support.
+ *
+ * The Assets binding answers Range requests with a full 200 body, which makes
+ * <video> unable to seek — dragging the progress bar snaps back to 0 because the
+ * browser never receives a 206. Media objects here are a few MB, so a single
+ * buffered read is a fair trade for working seek. Requests without Range still
+ * stream through untouched (zero copy).
+ */
+async function binaryResponse(request, response, cacheControl) {
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", cacheControl);
+  headers.set("X-Offline-Site", SITE_HEADER);
+  // Advertised on every binary so players enable the scrubber; the 206 path
+  // below is what actually makes seeking stick.
+  headers.set("Accept-Ranges", "bytes");
+  const declared = Number(headers.get("Content-Length"));
+  const rangeHeader = request.headers.get("Range");
+  if (request.method === "HEAD") {
+    return new Response(null, { status: 200, headers });
+  }
+  if (!rangeHeader && Number.isFinite(declared) && declared > 0) {
+    return new Response(response.body, { status: 200, headers });
+  }
+  // Range requested, or the size is unknown and we must measure it ourselves.
+  const buffer = await response.arrayBuffer();
+  const total = buffer.byteLength;
+  // arrayBuffer() hands back decoded bytes; a leftover Content-Encoding would
+  // make the client decode them a second time.
+  headers.delete("Content-Encoding");
+  headers.set("Content-Length", String(total));
+  if (!rangeHeader) {
+    return new Response(buffer, { status: 200, headers });
+  }
+  const window = parseByteRange(rangeHeader, total);
+  if (!window) {
+    headers.set("Content-Range", "bytes */" + total);
+    headers.set("Content-Length", "0");
+    return new Response(null, { status: 416, headers });
+  }
+  if (window.unsatisfiable) {
+    headers.set("Content-Range", "bytes */" + total);
+    headers.set("Content-Length", "0");
+    return new Response(null, { status: 416, headers });
+  }
+  const slice = buffer.slice(window.start, window.end + 1);
+  headers.set("Content-Range", `bytes ${window.start}-${window.end}/${total}`);
+  headers.set("Content-Length", String(slice.byteLength));
+  return new Response(slice, { status: 206, headers });
+}
+
 /**
  * resolve_file() in serve.py. Returns the site-relative path of the file to
  * serve, or null. Query-suffixed captures are checked before the plain file.
@@ -412,9 +503,13 @@ async function fetchAsset(env, request, resolved, method) {
   // Incoming Requests default to redirect:"manual". The ASSETS binding emits
   // 307 clean-URL redirects for index.html and *.html files; follow those
   // internally instead of leaking the 307 to the client.
+  // Range is stripped: the binding ignores it anyway and always replies 200
+  // with the whole object, and binaryResponse() does the slicing itself.
+  const assetHeaders = new Headers(request.headers);
+  assetHeaders.delete("Range");
   const assetRequest = new Request(new URL("/" + resolved, url.origin), {
     method: request.method,
-    headers: request.headers,
+    headers: assetHeaders,
     redirect: "follow",
   });
   const response = await env.ASSETS.fetch(assetRequest);
@@ -433,7 +528,7 @@ async function fetchAsset(env, request, resolved, method) {
     : null;
   const rawCt = forcedCt || response.headers.get("Content-Type") || contentType(resolved);
   if (!isTextResponse(rawCt)) {
-    return withSiteHeaders(response, {}, cacheControl);
+    return binaryResponse(request, response, cacheControl);
   }
   const patchedCt = forcedCt || (rawCt.includes("charset=") ? rawCt : rawCt + "; charset=utf-8");
   if (method === "HEAD") {
