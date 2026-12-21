@@ -1420,6 +1420,10 @@
         api.ready = refresh();
         // 数据请求失败时统计卡与大卡也要能点（它们的 DOM 是静态模板）。
         bindStatCards(); bindFeatureCard();
+        if (window.jQuery) window.jQuery(document).on('pjax:start.lgSiteContent', function () {
+            // 旧页面发出的内容请求即使更晚返回，也不能再向正在加载的新容器注入旧页面视图。
+            sequence += 1;
+        });
         if (window.jQuery) window.jQuery(document).on('pjax:end.lgSiteContent', refresh);
         window.addEventListener('pageshow', function (event) { if (event.persisted) refresh(); });
     }

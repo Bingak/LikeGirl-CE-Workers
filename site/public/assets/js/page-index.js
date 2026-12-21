@@ -281,6 +281,8 @@
             this.elAlbumLink = this.container.querySelector('.lgnewui-smart-card__album-link');
 
             this.animDuration = 1200;
+            this._destroyed = false;
+            this._timers = [];
 
             this._initPool();
             this._bindEvents();
@@ -328,7 +330,7 @@
         }
 
         next() {
-            if (this.isAnimating || this.data.length === 0) return;
+            if (this._destroyed || this.isAnimating || this.data.length === 0) return;
 
             if (this.pool.length === 0) {
                 this._initPool();
@@ -349,6 +351,7 @@
         }
 
         _animateSwitch(item) {
+            if (this._destroyed || !this.mediaContainer) return;
             this.isAnimating = true;
             if (this.switchBtn) this.switchBtn.classList.add('loading');
 
@@ -377,11 +380,27 @@
 
             this._updateText(item);
 
-            setTimeout(() => {
+            this._defer(() => {
                 if (oldLayer) oldLayer.remove();
                 this.isAnimating = false;
                 if (this.switchBtn) this.switchBtn.classList.remove('loading');
             }, this.animDuration);
+        }
+
+        _defer(callback, delay) {
+            const timer = setTimeout(() => {
+                this._timers = this._timers.filter(id => id !== timer);
+                if (!this._destroyed) callback();
+            }, delay);
+            this._timers.push(timer);
+        }
+
+        destroy() {
+            this._destroyed = true;
+            this._timers.forEach(id => clearTimeout(id));
+            this._timers = [];
+            this.isAnimating = false;
+            if (this.switchBtn) this.switchBtn.classList.remove('loading');
         }
 
         _updateText(item) {
@@ -439,14 +458,14 @@
 
             // 顺序动画：title → location → date → desc
             if (this.elTitle) {
-                setTimeout(() => {
+                this._defer(() => {
                     this.elTitle.style.opacity = '';
                     this.elTitle.classList.add('lgnewui-smart-card__text-stagger');
                 }, 50);
             }
 
             if (item.location && this.elLocPill) {
-                setTimeout(() => {
+                this._defer(() => {
                     this.elLocPill.style.opacity = '';
                     this.elLocPill.style.transform = '';
                     this.elLocPill.classList.add('lgnewui-smart-card__loc-anim');
@@ -454,14 +473,14 @@
             }
 
             if (item.date && this.elDate) {
-                setTimeout(() => {
+                this._defer(() => {
                     this.elDate.style.opacity = '';
                     this.elDate.classList.add('lgnewui-smart-card__text-stagger');
                 }, 180);
             }
 
             if (item.description && this.elDesc) {
-                setTimeout(() => {
+                this._defer(() => {
                     this.elDesc.style.opacity = '';
                     this.elDesc.classList.add('lgnewui-smart-card__text-stagger');
                 }, 240);
@@ -469,6 +488,7 @@
         }
 
         setData(newData) {
+            if (this._destroyed) return;
             this.data = newData;
             this._initPool();
         }
@@ -484,8 +504,16 @@
         _quoteEl: null,
         _apiEndpoint: 'services/random_quote.php',
         _loading: false,
+        _generation: 0,
+        _quoteTimer: null,
 
         init() {
+            this._generation += 1;
+            this._loading = false;
+            if (this._quoteTimer) {
+                clearTimeout(this._quoteTimer);
+                this._quoteTimer = null;
+            }
             this._quoteEl = document.getElementById('epilogue-quote-text');
             const btnRefresh = document.getElementById('epilogue-btn-refresh');
             const btnCopy = document.getElementById('epilogue-btn-copy');
@@ -495,7 +523,7 @@
             if (!this._quoteEl) return;
 
             // 从 API 加载文案
-            this._fetchQuote(true);
+            this._fetchQuote(true, this._generation);
 
             // 绑定事件
             if (btnRefresh) {
@@ -516,24 +544,26 @@
             }
         },
 
-        async _fetchQuote(isInitial = false) {
-            if (this._loading || !this._quoteEl) return;
+        async _fetchQuote(isInitial = false, generation = this._generation) {
+            if (generation !== this._generation || this._loading || !this._quoteEl) return;
             this._loading = true;
 
             try {
                 const res = await fetch(this._apiEndpoint);
                 const data = await res.json();
                 const text = (data && data.text) ? data.text : '未完待续，敬请期待下一章的精彩。';
-                this._applyQuote(text, isInitial);
+                if (generation !== this._generation || !this._quoteEl.isConnected) return;
+                this._applyQuote(text, isInitial, generation);
             } catch (e) {
-                this._applyQuote('未完待续，敬请期待下一章的精彩。', isInitial);
+                if (generation !== this._generation || !this._quoteEl || !this._quoteEl.isConnected) return;
+                this._applyQuote('未完待续，敬请期待下一章的精彩。', isInitial, generation);
             } finally {
-                this._loading = false;
+                if (generation === this._generation) this._loading = false;
             }
         },
 
-        _applyQuote(text, isInitial = false) {
-            if (!this._quoteEl) return;
+        _applyQuote(text, isInitial = false, generation = this._generation) {
+            if (generation !== this._generation || !this._quoteEl || !this._quoteEl.isConnected) return;
 
             if (isInitial) {
                 this._quoteEl.textContent = text;
@@ -541,10 +571,23 @@
             }
 
             this._quoteEl.classList.add('switching');
-            setTimeout(() => {
+            if (this._quoteTimer) clearTimeout(this._quoteTimer);
+            this._quoteTimer = setTimeout(() => {
+                this._quoteTimer = null;
+                if (generation !== this._generation || !this._quoteEl || !this._quoteEl.isConnected) return;
                 this._quoteEl.textContent = text;
                 this._quoteEl.classList.remove('switching');
             }, 600);
+        },
+
+        destroy() {
+            this._generation += 1;
+            this._loading = false;
+            if (this._quoteTimer) {
+                clearTimeout(this._quoteTimer);
+                this._quoteTimer = null;
+            }
+            this._quoteEl = null;
         },
 
         _openLeavingModal() {
@@ -576,17 +619,20 @@
         },
 
         async _randomAlbum() {
+            const generation = this._generation;
             const base = (window.LG_CONFIG && window.LG_CONFIG.siteBase) || '';
             let target = '';
             try {
                 const res = await fetch(base + 'services/random_album.php', { cache: 'no-store' });
                 const data = await res.json();
+                if (generation !== this._generation) return;
                 if (data && data.code === 200 && data.img_code) {
                     target = base + 'album-detail.php?code=' + encodeURIComponent(data.img_code);
                 } else {
                     this._toast((data && data.msg) || '还没有可看的相册');
                 }
             } catch (e) {
+                if (generation !== this._generation) return;
                 this._toast('相册服务暂时不可用');
             }
             if (target) this._pjaxNavigate(target);
@@ -602,17 +648,20 @@
         },
 
         async _randomArticle() {
+            const generation = this._generation;
             const base = (window.LG_CONFIG && window.LG_CONFIG.siteBase) || '';
             let target = '';
             try {
                 const res = await fetch(base + 'services/random_article.php', { cache: 'no-store' });
                 const data = await res.json();
+                if (generation !== this._generation) return;
                 if (data && data.code === 200 && data.id != null) {
                     target = base + 'page.php?id=' + encodeURIComponent(data.id);
                 } else {
                     this._toast((data && data.msg) || '还没有可读的碎片');
                 }
             } catch (e) {
+                if (generation !== this._generation) return;
                 this._toast('文章服务暂时不可用');
             }
             if (target) this._pjaxNavigate(target);
@@ -627,8 +676,12 @@
             apiBase: 'services/weather.php'
         },
         _refreshTimer: null,
+        _session: 0,
+        _visibilityHandler: null,
 
         init() {
+            this.destroy();
+            const session = this._session;
             if (config.weatherEnabled === false) {
                 return;
             }
@@ -641,24 +694,48 @@
                 return;
             }
 
-            this._refreshAll();
+            this._refreshAll(session);
             // Refresh shortly after local midnight.
             this._lastRefreshDate = new Date().toDateString();
             const scheduleNext = () => {
+                if (session !== this._session) return;
                 const now = new Date();
                 const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
                 this._refreshTimer = setTimeout(async () => {
-                    if (!document.hidden) { this._lastRefreshDate = new Date().toDateString(); await this._refreshAll(); }
+                    if (session !== this._session) return;
+                    if (!document.hidden) {
+                        this._lastRefreshDate = new Date().toDateString();
+                        await this._refreshAll(session);
+                    }
+                    if (session !== this._session) return;
                     scheduleNext();
                 }, next.getTime() - now.getTime());
             };
             scheduleNext();
-            document.addEventListener('visibilitychange', () => { if (!document.hidden && this._lastRefreshDate !== new Date().toDateString()) { this._lastRefreshDate = new Date().toDateString(); this._refreshAll(); } });
+            this._visibilityHandler = () => {
+                if (session !== this._session) return;
+                if (!document.hidden && this._lastRefreshDate !== new Date().toDateString()) {
+                    this._lastRefreshDate = new Date().toDateString();
+                    this._refreshAll(session);
+                }
+            };
+            document.addEventListener('visibilitychange', this._visibilityHandler);
         },
 
         destroy() {
-            TimerManager.clearInterval('weatherRefresh');
-            if (this._onSiteContent) document.removeEventListener('lg:site-content', this._onSiteContent);
+            this._session += 1;
+            if (this._refreshTimer) {
+                clearTimeout(this._refreshTimer);
+                this._refreshTimer = null;
+            }
+            if (this._onSiteContent) {
+                document.removeEventListener('lg:site-content', this._onSiteContent);
+                this._onSiteContent = null;
+            }
+            if (this._visibilityHandler) {
+                document.removeEventListener('visibilitychange', this._visibilityHandler);
+                this._visibilityHandler = null;
+            }
         },
 
         _syncCities() {
@@ -746,14 +823,16 @@
             if (feelsEl) feelsEl.textContent = (payload.feelsLike ?? '--') + '°';
         },
 
-        async _updateCard(cardEl) {
-            if (!cardEl) return false;
+        async _updateCard(cardEl, session = this._session) {
+            if (!cardEl || session !== this._session) return false;
 
             try {
                 const data = await this._fetchNow(cardEl);
+                if (session !== this._session || !cardEl.isConnected) return false;
                 this._renderCard(cardEl, data);
                 return true;
             } catch (e) {
+                if (session !== this._session || !cardEl.isConnected) return false;
                 console.error('Weather update failed:', e);
                 const statusEl = cardEl.querySelector('.lgnewui-home-weather-text-status');
                 if (statusEl) statusEl.textContent = '离线';
@@ -761,9 +840,9 @@
             }
         },
 
-        async _refreshAll() {
+        async _refreshAll(session = this._session) {
             const weatherCards = document.querySelectorAll('.lgnewui-home-weather-card');
-            await Promise.all(Array.from(weatherCards).map(card => this._updateCard(card)));
+            await Promise.all(Array.from(weatherCards).map(card => this._updateCard(card, session)));
         }
     };
 
@@ -774,6 +853,8 @@
     const IndexModule = {
         _initialized: false,
         _momentCard: null,
+        _messageScroller: null,
+        _lifecycle: 0,
 
         _renderWeatherLastUpdated(timeTag, obsTime, now = new Date()) {
             if (timeTag) timeTag.textContent = WeatherModule._getRelativeTime(obsTime, now);
@@ -781,6 +862,7 @@
 
         init() {
             if (this._initialized) return;
+            const lifecycle = ++this._lifecycle;
 
             // 初始化倒计时
             CountdownModule.init();
@@ -798,7 +880,7 @@
             WeatherModule.init();
 
             // 初始化时光碎片卡片
-            this._initMomentCard();
+            this._initMomentCard(lifecycle);
 
             // 锁定卡片随机弥散光斑
             this._initLockedCardGlow();
@@ -810,9 +892,19 @@
         },
 
         destroy() {
+            this._lifecycle += 1;
+            EpilogueModule.destroy();
             CountdownModule.destroy();
             CountUpAnimation.destroy();
             WeatherModule.destroy();
+            if (this._momentCard && typeof this._momentCard.destroy === 'function') {
+                this._momentCard.destroy();
+            }
+            this._momentCard = null;
+            if (this._messageScroller && typeof this._messageScroller.destroy === 'function') {
+                this._messageScroller.destroy();
+            }
+            this._messageScroller = null;
             this._initialized = false;
         },
 
@@ -835,7 +927,8 @@
             });
         },
 
-        _initMomentCard() {
+        _initMomentCard(lifecycle = this._lifecycle) {
+            const isCurrent = () => lifecycle === this._lifecycle && this._initialized;
             // 从 API 加载相册数据
             const base = (config && config.siteBase) || '';
             fetch(base + 'services/moments.php')
@@ -844,6 +937,8 @@
                     return response.json();
                 })
                 .then(data => {
+                    // 连续点击期间旧请求可能比新页面晚到，不能再创建旧卡片或写回首页。
+                    if (!isCurrent()) return;
                     if (!Array.isArray(data) || data.length === 0) {
                         const placeholderData = [{
                             id: 1,
@@ -867,6 +962,7 @@
                     this._momentCard = new MomentCard('moment-card', data);
                 })
                 .catch(error => {
+                    if (!isCurrent()) return;
                     console.error('\u52a0\u8f7d\u65f6\u5149\u788e\u7247\u5931\u8d25:', error);
                     const fallbackData = [{
                         id: 1,

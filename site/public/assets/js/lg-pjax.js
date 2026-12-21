@@ -55,8 +55,6 @@
          * 显示 Loading 指示器
          */
         show() {
-            if (this._isVisible) return;
-
             $('#pjax-container').addClass('pjax-loading');
             if (!$('body').find('.pjax-loader-overlay').length) {
                 $('body').append(this._template);
@@ -75,6 +73,21 @@
     };
 
     // ============================================
+    // 页面生命周期令牌
+    // 连续点击 / 前进后退时，旧页面的异步回调不得操作新页面。
+    // ============================================
+    const PageLifecycle = {
+        generation: 0,
+        advance() {
+            this.generation += 1;
+            return this.generation;
+        },
+        isCurrent(generation) {
+            return generation === this.generation;
+        }
+    };
+
+    // ============================================
     // Masonry 瀑布流管理模块
     // ============================================
     const MasonryManager = {
@@ -86,6 +99,13 @@
          */
         _create(element, options) {
             if (!element || typeof Masonry === 'undefined') return null;
+            // 图片加载完成、PJAX complete 与延迟兜底可能在同一代内重复触发。
+            // 同容器只保留最新实例，避免旧实例的异步布局覆盖新页面。
+            this._instances = this._instances.filter(oldInstance => {
+                if (!oldInstance || oldInstance.element !== element) return true;
+                try { oldInstance.destroy(); } catch (e) { /* 实例可能已随旧 DOM 销毁 */ }
+                return false;
+            });
             const instance = new Masonry(element, options);
             this._instances.push(instance);
             return instance;
@@ -119,7 +139,8 @@
         /**
          * 初始化相册列表页 Masonry
          */
-        initAlbumGrid() {
+        initAlbumGrid(expectedGeneration) {
+            if (expectedGeneration !== undefined && !PageLifecycle.isCurrent(expectedGeneration)) return;
             const albumGrid = document.querySelector('.masonry-grid');
             if (albumGrid && typeof Masonry !== 'undefined') {
                 this._create(albumGrid, {
@@ -140,11 +161,13 @@
         initLGGrid() {
             const $grid = $('.lg-masonry-grid');
             if ($grid.length === 0 || typeof Masonry === 'undefined') return;
+            const generation = PageLifecycle.generation;
 
             // 添加 loading 状态，防止高度塌陷导致 pjax 滚动失焦
             $grid.css('min-height', '100vh');
 
             const initMasonry = () => {
+                if (!PageLifecycle.isCurrent(generation) || !$grid[0].isConnected) return;
                 this._create($grid[0], {
                     itemSelector: '.lg-masonry-col',
                     percentPosition: true
@@ -170,11 +193,13 @@
         initArticleGrid() {
             const $articleGrid = $('#lgnewui-article-masonry');
             if ($articleGrid.length === 0 || typeof Masonry === 'undefined') return;
+            const generation = PageLifecycle.generation;
 
             // 添加 loading 状态，防止底部闪烁
             $articleGrid.css('min-height', '600px');
 
             const initMasonry = () => {
+                if (!PageLifecycle.isCurrent(generation) || !$articleGrid[0].isConnected) return;
                 this._create($articleGrid[0], {
                     itemSelector: '.lgnewui-article-masonry-item',
                     percentPosition: true,
@@ -215,6 +240,7 @@
          * 重置并初始化懒加载
          */
         init() {
+            const generation = PageLifecycle.generation;
             // 销毁旧实例
             if (window.lazyLoadInstance) {
                 window.lazyLoadInstance.destroy();
@@ -233,7 +259,7 @@
                     elements_selector: this._selector,
                     callback_loaded: () => {
                         // 图片加载完成后触发 Masonry 重新布局
-                        MasonryManager.initAlbumGrid();
+                        MasonryManager.initAlbumGrid(generation);
                     }
                 });
             }
@@ -563,6 +589,7 @@
         version: '2.0.0',
 
         // 暴露子模块
+        PageLifecycle,
         LoadingIndicator,
         MasonryManager,
         PjaxLazyLoad,
@@ -620,8 +647,12 @@
          * 绑定 PJAX 生命周期事件
          */
         _bindEvents() {
+            let lastPopstateHandledByPjax = false;
+
             // ========== pjax:start ==========
             $(document).on('pjax:start.lgPjax', () => {
+                // 从这一刻起，上一次页面留下的异步任务全部失效。
+                PageLifecycle.advance();
                 $('html').css('scroll-behavior', 'auto');
                 LoadingIndicator.show();
 
@@ -954,6 +985,9 @@
 
             // ========== pjax:popstate（浏览器后退/前进）==========
             $(document).on('pjax:popstate.lgPjax', () => {
+                lastPopstateHandledByPjax = true;
+                window.setTimeout(() => { lastPopstateHandledByPjax = false; }, 0);
+                PageLifecycle.advance();
                 LoadingIndicator.hide();
 
                 // 刷新 AOS 动画
@@ -1015,6 +1049,8 @@
 
             // ========== 原生 popstate（兜底处理）==========
             $(window).off('popstate.lgPjaxFallback').on('popstate.lgPjaxFallback', () => {
+                // PJAX 已处理的前进/后退由 pjax:complete 负责，不能再延迟初始化一次。
+                if (lastPopstateHandledByPjax) return;
                 TimerManager.setTimeout('popstateFallback', () => {
                     // 刷新 AOS 动画
                     if (typeof AOS !== 'undefined') {

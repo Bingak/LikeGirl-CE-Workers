@@ -201,6 +201,8 @@ function pjax(options) {
   }
 
   var timeoutTimer
+  // 每次导航使用独立编号。旧请求即使同步触发 abort 回调，也不能结束新请求的加载态。
+  var requestId = (pjax.requestSequence || 0) + 1
 
   options.beforeSend = function(xhr, settings) {
     // No timeout for non-GET requests
@@ -217,8 +219,11 @@ function pjax(options) {
 
     if (settings.timeout > 0) {
       timeoutTimer = setTimeout(function() {
-        if (fire('pjax:timeout', [xhr, options]))
+        if (fire('pjax:timeout', [xhr, options])) {
+          // 超时请求不会再提交内容，不让它的 error/complete 再驱动页面生命周期。
+          if (requestId === pjax.activeRequestId) pjax.activeRequestId = 0
           xhr.abort('timeout')
+        }
       }, settings.timeout)
 
       // Clear timeout setting so jquerys internal timeout isn't invoked
@@ -234,12 +239,18 @@ function pjax(options) {
     if (timeoutTimer)
       clearTimeout(timeoutTimer)
 
+    if (requestId !== pjax.activeRequestId)
+      return
+
     fire('pjax:complete', [xhr, textStatus, options])
 
     fire('pjax:end', [xhr, options])
   }
 
   options.error = function(xhr, textStatus, errorThrown) {
+    if (textStatus === 'abort' || requestId !== pjax.activeRequestId)
+      return
+
     var container = extractContainer("", xhr, options)
 
     var allowed = fire('pjax:error', [xhr, textStatus, errorThrown, options])
@@ -249,6 +260,10 @@ function pjax(options) {
   }
 
   options.success = function(data, status, xhr) {
+    // 用户连续点击时，旧请求可能晚于新请求到达；只允许当前导航提交内容。
+    if (requestId !== pjax.activeRequestId)
+      return
+
     var previousState = pjax.state
 
     // If $.pjax.defaults.version is a function, invoke it first.
@@ -353,7 +368,9 @@ function pjax(options) {
     window.history.replaceState(pjax.state, document.title)
   }
 
-  // Cancel the current request if we're already pjaxing
+  // 先发布新编号，再取消旧请求（jQuery 的 abort 可能同步执行旧回调）。
+  pjax.requestSequence = requestId
+  pjax.activeRequestId = requestId
   abortXHR(pjax.xhr)
 
   pjax.options = options
@@ -424,6 +441,7 @@ function onPjaxPopstate(event) {
 
   // Hitting back or forward should override any pending PJAX request.
   if (!initialPop) {
+    pjax.activeRequestId = 0
     abortXHR(pjax.xhr)
   }
 

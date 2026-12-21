@@ -65,6 +65,12 @@
     ['计划', ['events']]
   ];
   var state = { content: null, original: null, sha: null, role: null, active: null, dirty: false, pending: false };
+  // 后台视图会随登录/退出切换；异步响应只有仍属于当前视图时才能改 DOM。
+  var viewEpoch = 0;
+  var moderationRequestId = 0;
+  var overviewLiveRequestId = 0;
+  var commentReviewRequestId = 0;
+  var notifySettingsRequestId = 0;
   var $ = function (id) { return document.getElementById(id); };
   $('settingsButton').hidden = true;
   $('mobileNavToggle').hidden = true;
@@ -91,6 +97,7 @@
     }).then(function (data) { finishProgress(); return data; }, function (error) { finishProgress(); throw error; });
   }
   var progressTimer = null;
+  var pendingRequests = 0;
   function progressBar() {
     var bar = document.getElementById('adminProgress');
     if (!bar) {
@@ -101,12 +108,17 @@
     return bar;
   }
   function startProgress() {
+    pendingRequests += 1;
+    if (pendingRequests > 1) return;
     var bar = progressBar();
     clearTimeout(progressTimer);
     bar.classList.add('is-active'); bar.style.width = '12%';
     progressTimer = setTimeout(function () { bar.style.width = '72%'; }, 220);
   }
   function finishProgress() {
+    pendingRequests = Math.max(0, pendingRequests - 1);
+    // 一个页面会并发加载多份数据；先完成的小请求不能提前收掉仍在等待的进度条。
+    if (pendingRequests > 0) return;
     var bar = progressBar();
     clearTimeout(progressTimer);
     bar.style.width = '100%';
@@ -1619,6 +1631,7 @@
   // commentSettings 由右上角「设置」弹窗维护（评论审核 / 评论通知 / 留言审核），侧栏不再单独露出。
   var HIDDEN_ROOT_KEYS = { milestones: 1, moments: 1, commentSettings: 1 };
   function showWorkspace(data) {
+    viewEpoch += 1;
     hideLoading();
     state.content = data.content && typeof data.content === 'object' ? data.content : {};
     // D1 里 site 板块可能还是空对象，先在草稿里补齐常用项，避免「网站设置」空白。
@@ -1688,14 +1701,16 @@
   }
   function closeMobileNav() { setMobileNav(false); }
   function loadContent() {
+    var epoch = viewEpoch;
     showLoading('正在加载共享文档…');
     $('documentStatus').innerHTML = '<span class="spinner"></span> 正在加载共享文档…';
     return request('/api/admin/overview', { method: 'GET' }).then(function (data) {
+      if (epoch !== viewEpoch) return data;
       state.live = data.live || {};
       showWorkspace(data);
       loadModeration();
       return data;
-    }).catch(function (error) { hideLoading(); throw error; });
+    }).catch(function (error) { if (epoch === viewEpoch) hideLoading(); throw error; });
   }
   function formatChinaMessageTime(value) {
     if (value === null || value === undefined || value === '') return '';
@@ -1762,30 +1777,43 @@
   // 操作留言后重新拉取 overview 拿最新 live 状态：实时留言面板读的是
   // state.live 快照，只调 loadModeration() 不会更新它，界面就会停留在旧状态。
   function reloadOverviewLive() {
+    var requestId = ++overviewLiveRequestId;
+    var epoch = viewEpoch;
     return request('/api/admin/overview', { method: 'GET' }).then(function (data) {
-      state.live = data.live || state.live;
+      if (requestId === overviewLiveRequestId && epoch === viewEpoch) state.live = data.live || state.live;
+      return data;
     });
   }
   function messageAction(id, action) {
+    var epoch = viewEpoch;
     moderationLoading('正在处理…');
     request('/api/admin/messages/' + action, { method: 'POST', body: JSON.stringify({ id: id }) }).then(function () {
+      if (epoch !== viewEpoch) return;
       // loadModeration() 会清空提示区，所以成功提示放在刷新完成之后。
       return reloadOverviewLive().then(loadModeration).then(function () {
+        if (epoch !== viewEpoch) return;
         showMessageActionNotice(action === 'delete' ? '留言已删除。' : action === 'hide' ? '留言已隐藏。' : '留言已取消隐藏。', 'success');
       });
     }).catch(function (error) {
+      if (epoch !== viewEpoch) return;
       var detail = error && error.message ? '：' + String(error.message).slice(0, 120) : '';
       showMessageActionNotice('处理失败，请重试。' + detail, 'error');
     });
   }
   function loadModeration() {
     if (!$('moderationEnabled')) return;
+    var requestId = ++moderationRequestId;
+    var epoch = viewEpoch;
+    function isCurrent() { return requestId === moderationRequestId && epoch === viewEpoch; }
     moderationLoading('正在加载留言…');
     if ($('moderationRefresh')) $('moderationRefresh').disabled = true;
     return request('/api/admin/messages/config', { method: 'GET' }).then(function (config) {
+      if (!isCurrent()) return null;
       $('moderationEnabled').checked = !!config.enabled;
       return Promise.all([request('/api/admin/messages/pending', { method: 'GET' }), request('/api/admin/messages/all', { method: 'GET' })]);
     }).then(function (results) {
+      // 连续点刷新/审核时只接受最后一次请求的数据，旧响应不能覆盖新队列。
+      if (!results || !isCurrent()) return;
       var data = results[1]; data.moderationEnabled = $('moderationEnabled').checked;
       data.items = (data.items || []).map(function (item) { var pending = (results[0].items || []).some(function (row) { return String(row.id) === String(item.id); }); return Object.assign({}, item, { pending: pending }); });
       data.hiddenIds = data.hiddenIds || [];
@@ -1795,21 +1823,27 @@
       if (window.LGEmoji) window.LGEmoji.ready(function () { renderModeration(data); });
       showMessage($('moderationMessage'), '', '');
     }).catch(function (error) {
+      if (!isCurrent()) return;
       var status = error && error.status ? '（HTTP ' + error.status + '）' : '';
       var detail = error && error.message ? String(error.message).slice(0, 120) : '';
       showMessage($('moderationMessage'), (error.status === 503 ? '留言服务暂不可用' : '读取留言数据失败') + status + (detail ? '：' + detail : '。'), 'error');
     }).then(function () {
+      if (!isCurrent()) return;
       if ($('moderationRefresh')) $('moderationRefresh').disabled = false;
       fillLiveMessages();
     });
   }
   function reviewMessage(id, action) {
+    var epoch = viewEpoch;
     moderationLoading('正在处理…');
     request('/api/admin/messages/review', { method: 'POST', body: JSON.stringify({ id: id, action: action }) }).then(function () {
+      if (epoch !== viewEpoch) return;
       reloadOverviewLive().then(loadModeration).then(function () {
+        if (epoch !== viewEpoch) return;
         showMessageActionNotice(action === 'approve' ? '留言已公开。' : '留言已拒绝并删除。', 'success');
       });
     }).catch(function (error) {
+      if (epoch !== viewEpoch) return;
       var detail = error && error.message ? '：' + String(error.message).slice(0, 120) : '';
       showMessageActionNotice('处理失败，请重试。' + detail, 'error');
     });
@@ -1919,6 +1953,7 @@
     });
   }
   function showLogin(message) {
+    viewEpoch += 1;
     hideLoading();
     $('loginView').hidden = false;
     $('roleBadge').hidden = true;
@@ -2035,6 +2070,7 @@
       .then(function () { setPending(false); });
   }
   function logout() {
+    viewEpoch += 1;
     request('/api/admin/logout', { method: 'POST', body: '{}' }).catch(function () {}).then(function () {
       state.content = null; state.original = null; state.sha = null; state.active = null; setDirty(false); clearDraft();
       $('editorView').hidden = true;
@@ -2115,8 +2151,11 @@
   }
   function loadCommentReviews() {
     var box = $('commentReviewList'); if (!box) return;
+    var requestId = ++commentReviewRequestId;
+    var epoch = viewEpoch;
     box.textContent = '加载中…';
     request('/api/admin/comments/pending', { method: 'GET' }).then(function (data) {
+      if (requestId !== commentReviewRequestId || epoch !== viewEpoch) return;
       var items = (data && data.items) || [];
       box.replaceChildren();
       if (!items.length) { box.textContent = '暂无待审核评论'; return; }
@@ -2134,21 +2173,31 @@
         row.append(body, actions); box.appendChild(row);
       });
     }).catch(function (error) {
+      if (requestId !== commentReviewRequestId || epoch !== viewEpoch) return;
       showMessage($('commentReviewMessage'), '加载失败：' + describeError(error), 'error');
     });
   }
   function reviewComment(id, action) {
+    var epoch = viewEpoch;
     showMessage($('commentReviewMessage'), '正在处理…', '');
     request('/api/admin/comments/review', { method: 'POST', body: JSON.stringify({ id: id, action: action }) }).then(function () {
+      if (epoch !== viewEpoch) return;
       showMessage($('commentReviewMessage'), action === 'approve' ? '评论已通过并发布。' : '评论已拒绝。', 'success');
       loadCommentReviews();
-    }).catch(function (error) { showMessage($('commentReviewMessage'), '处理失败：' + describeError(error), 'error'); });
+    }).catch(function (error) {
+      if (epoch === viewEpoch) showMessage($('commentReviewMessage'), '处理失败：' + describeError(error), 'error');
+    });
   }
   function loadNotifySettings() {
+    var requestId = ++notifySettingsRequestId;
+    var epoch = viewEpoch;
     request('/api/admin/notify', { method: 'GET' }).then(function (data) {
+      if (requestId !== notifySettingsRequestId || epoch !== viewEpoch) return;
       $('notifyEnabled').checked = !!(data && data.enabled);
       $('notifyTo').value = (data && data.to) || '';
-    }).catch(function (error) { showMessage($('notifyMessage'), '加载失败：' + describeError(error), 'error'); });
+    }).catch(function (error) {
+      if (requestId === notifySettingsRequestId && epoch === viewEpoch) showMessage($('notifyMessage'), '加载失败：' + describeError(error), 'error');
+    });
   }
   $('settingsButton').addEventListener('click', function () {
     loadCommentReviews();
@@ -2157,9 +2206,11 @@
   if ($('notifySave')) $('notifySave').addEventListener('click', function () {
     var button = $('notifySave'); if (button.disabled) return;
     button.disabled = true;
+    notifySettingsRequestId += 1;
+    var epoch = viewEpoch;
     request('/api/admin/notify', { method: 'PUT', body: JSON.stringify({ enabled: $('notifyEnabled').checked, to: $('notifyTo').value.trim() }) }).then(function () {
-      showMessage($('notifyMessage'), '通知设置已保存。', 'success');
-    }).catch(function (error) { showMessage($('notifyMessage'), '保存失败：' + describeError(error), 'error'); }).then(function () { button.disabled = false; });
+      if (epoch === viewEpoch) showMessage($('notifyMessage'), '通知设置已保存。', 'success');
+    }).catch(function (error) { if (epoch === viewEpoch) showMessage($('notifyMessage'), '保存失败：' + describeError(error), 'error'); }).then(function () { button.disabled = false; });
   });
   if ($('notifyTest')) $('notifyTest').addEventListener('click', function () {
     var button = $('notifyTest'); if (button.disabled) return;
@@ -2194,11 +2245,15 @@
   });
   $('closeConflict').addEventListener('click', function () { $('conflictDialog').close(); });
   $('loadLatest').addEventListener('click', function () {
+    var epoch = viewEpoch;
     $('conflictDialog').close();
     showLoading('正在加载最新版本…');
     $('documentStatus').innerHTML = '<span class="spinner"></span> 正在加载最新版本…';
-    request('/api/admin/content', { method: 'GET' }).then(function (data) { showWorkspace(data); showMessage($('editorMessage'), '已加载最新版本，并替换此前的本地草稿。', 'success'); })
-      .catch(function (error) { hideLoading(); showMessage($('editorMessage'), '无法加载最新版本。' + describeError(error) + ' 本地草稿已保留。', 'error'); });
+    request('/api/admin/content', { method: 'GET' }).then(function (data) {
+      if (epoch !== viewEpoch) return;
+      showWorkspace(data); showMessage($('editorMessage'), '已加载最新版本，并替换此前的本地草稿。', 'success');
+    })
+      .catch(function (error) { if (epoch === viewEpoch) { hideLoading(); showMessage($('editorMessage'), '无法加载最新版本。' + describeError(error) + ' 本地草稿已保留。', 'error'); } });
   });
   loadContent().catch(function (error) {
     showLogin(error.status === 401 ? '' : '无法加载文档。' + describeError(error));
