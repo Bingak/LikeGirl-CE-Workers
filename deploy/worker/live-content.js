@@ -99,7 +99,29 @@ function albumAuthor(a) {
   return name ? { name, avatar: String(a.author_avatar ?? a.authorAvatar ?? '') } : null;
 }
 function mapEvent(e) { const picture=firstImage(e.image, e.thumb, e.imgurl); return {id:e.id??0,name:e.name??e.eventname??'',done:!!e.done,date:e.date??'',city:e.city??'',image:picture,thumb:picture,coords:coords(e),icon:e.icon??0,imgurl:e.imgurl??''}; }
-function detailPhoto(p,i) { return {id:p.id??i+1,photo_text:p.photo_text??p.title??'',photo_url:p.photo_url??p.url??'',photo_thumb:p.photo_thumb??p.thumb??p.url??'',photo_date:p.photo_date??p.date??'',photo_location:p.photo_location??p.location??'',isVideo:!!(p.isVideo??p.is_video),photo_lat:p.photo_lat??p.lat??null,photo_lng:p.photo_lng??p.lng??null}; }
+const VIDEO_EXT=/\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp)$/i;
+const IMAGE_EXT=/\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i;
+function cleanPath(value){ return String(value??'').trim().split(/[?#]/)[0]; }
+function isVideoUrl(value){ return VIDEO_EXT.test(cleanPath(value)); }
+function isImageUrl(value){ return IMAGE_EXT.test(cleanPath(value)); }
+function photoIsVideo(p){
+  const flag=p.isVideo??p.is_video??p.photo_type??p.type;
+  return flag===true||flag===1||flag==='1'||String(flag).toLowerCase()==='video'
+    ||isVideoUrl(p.photo_url||p.video_url||p.url||p.mediaUrl||p.photo_thumb);
+}
+function photoVideoUrl(p){ return p.photo_url||p.video_url||p.url||p.mediaUrl||(isVideoUrl(p.photo_thumb)?p.photo_thumb:''); }
+function photoCover(p){
+  const candidates=[p.VideoCover,p.video_cover,p.thumbUrl,p.thumb,p.photo_thumb];
+  const still=candidates.find(url=>url&&isImageUrl(url));
+  if(still) return still;
+  return candidates.find(url=>url&&!isVideoUrl(url))||'';
+}
+function detailPhoto(p,i) {
+  const video=photoIsVideo(p);
+  const url=photoVideoUrl(p)||p.photo_url||p.url||'';
+  const cover=video?photoCover(p):'';
+  return {id:p.id??i+1,photo_text:p.photo_text??p.title??'',photo_url:url,photo_thumb:p.photo_thumb??p.thumb??p.url??'',photo_date:p.photo_date??p.date??'',photo_location:p.photo_location??p.location??'',isVideo:video,photo_type:video?1:0,VideoCover:cover,video_cover:cover,thumbUrl:cover,photo_lat:p.photo_lat??p.lat??null,photo_lng:p.photo_lng??p.lng??null};
+}
 function photoList(album, photos) { const videos=photos.filter(p=>p.isVideo).length,total=photos.length; return {code:200,msg:'ok',data:{album:{title:album.title??album.name??'',date:album.date??'',location:album.location??'',desc:album.description??album.desc??'',cover:album.cover??'',author:album.author??'Bing'},photos,counts:{total,image:total-videos,video:videos},pagination:{page:1,per_page:Math.max(20,total),total,total_pages:1,has_more:false}}}; }
 
 /** Produce API_DATA-compatible public projections from runtime site content. */
@@ -138,7 +160,7 @@ export function projectContent(input) {
   const mapConfig={title:content.site.title||'LOVE NEST',version:'2.2.10',enabled:true,provider:'amap',apiKey:''};
   const lovers=content.location.lovers, startDate=content.site.startTime||content.site.siteStartTime||'';
   const out={'site-content':projectedContent,'map_config':mapConfig,'map_albums':{albums},'map_events':{events},'map_messages':{messages:mapMessages},'map_moments':{moments},'map_milestones':{milestones},'map_lovers':{lovers,loveStartDate:startDate,milestones},'map_footprints':{footprints:mapFootprints},timeline:{code:200,data:content.timeline},moments,'messages-list-all':{code:200,msg:'查询成功',data:{items:allMessages,pagination:{page:1,limit:Math.max(50,allMessages.length),total:allMessages.length,has_more:false}}},map_all:{config:mapConfig,lovers,loveStartDate:startDate,milestones,footprints:mapFootprints,events,albums,messages:mapMessages,moments}};
-  for (const a of content.albums) { const code=String(a.code??a.id??''), detail=photos.filter(p=>String(p.album_code??p.album_id??code)===code).map(detailPhoto); out[`photos_${code}_p1`]=photoList(a,detail); out[`map_album_photos_${code}`]={photos:detail.map(p=>({id:p.id,url:p.photo_url,thumb:p.photo_thumb,date:p.photo_date,location:p.photo_location,coords:p.photo_lng!=null&&p.photo_lat!=null?[p.photo_lng,p.photo_lat]:null,isVideo:p.isVideo})),code}; }
+  for (const a of content.albums) { const code=String(a.code??a.id??''), detail=photos.filter(p=>String(p.album_code??p.album_id??code)===code).map(detailPhoto); out[`photos_${code}_p1`]=photoList(a,detail); out[`map_album_photos_${code}`]={photos:detail.map(p=>({id:p.id,url:p.photo_url,thumb:p.photo_thumb,date:p.photo_date,location:p.photo_location,coords:p.photo_lng!=null&&p.photo_lat!=null?[p.photo_lng,p.photo_lat]:null,isVideo:p.isVideo,photo_type:p.photo_type,VideoCover:p.VideoCover})),code}; }
   for (const m of roots) out[`replies_${m.id}`]={code:200,msg:'查询成功',data:{parent:m,replies:replies[String(m.id)]||[],count:(replies[String(m.id)]||[]).length}};
   for (const [key,value] of Object.entries(out)) out[key]=sanitize(value);
   return out;

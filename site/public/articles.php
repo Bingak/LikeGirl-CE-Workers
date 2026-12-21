@@ -269,12 +269,31 @@
             }
         };
 
-        window.LGMAP_DATA_READY = window.LGMapData.fetchAll()
-            .catch(function (err) {
-                if (window.LG_CONFIG && window.LG_CONFIG.debugMap && window.console && typeof window.console.warn === 'function') {
-                    window.console.warn('地图数据加载失败:', err);
+        // 地图数据惰性加载：首屏不再请求 map-api.php；打开地图时才触发，
+        // 且优先复用 worker 内联的 __LG_BOOTSTRAP__，零网络往返。
+        window.LGMAP_DATA_READY = (function () {
+            var promise = null;
+            function load() {
+                if (promise) return promise;
+                var boot = window.__LG_BOOTSTRAP__;
+                if (boot && typeof boot === 'object' && Array.isArray(boot.albums)) {
+                    window.LGMapData.assign(boot);
+                    promise = Promise.resolve(boot);
+                } else {
+                    promise = window.LGMapData.fetchAll().catch(function (err) {
+                        if (window.LG_CONFIG && window.LG_CONFIG.debugMap && window.console && typeof window.console.warn === 'function') {
+                            window.console.warn('地图数据加载失败:', err);
+                        }
+                    });
                 }
-            });
+                return promise;
+            }
+            return {
+                then: function (resolve, reject) { return load().then(resolve, reject); },
+                catch: function (reject) { return load().catch(reject); },
+                finally: function (fn) { return load().finally(fn); }
+            };
+        })();
     </script>
 <script src="/assets/js/lg-app.js?wm=dd89348a&v=1.0.21"></script>
 <script src="/assets/js/lg-components.js?wm=dd89348a&v=1.0.21"></script>
@@ -3599,7 +3618,6 @@
 <script src="/assets/js/lg-engagement.js"></script>
 <script src="/assets/js/lg-interaction.js?wm=dd89348a&v=1.0.21"></script>
 <script src="/assets/js/lg-context-menu.js?wm=dd89348a&v=1.0.21"></script>
-<script src="/assets/js/lg-perf.js?wm=dd89348a&v=1.0.21" disable-devtool-auto></script>
 
 <!-- ============ 音乐播放器 (pjax 外，不随页面刷新) ============ -->
 <!-- 音乐功能已关闭 -->

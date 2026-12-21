@@ -50,6 +50,13 @@
     "enabled": true
   },
   "kv_namespaces": [
+    // Metadata catalog of img.lonelybing.top. New uploads are written directly
+    // to the private dataset and registered here so the existing /file/ CDN
+    // route can serve them with range requests and caching.
+    {
+      "binding": "IMGBED_KV",
+      "id": "d5cbb049436f40838cf3c61e86e00c2d"
+    }
   ],
   "d1_databases": [
     {

@@ -26,6 +26,12 @@
         if (key) url.searchParams.set(key, text(value));
         return url.href;
     }
+    (function albumMediaDialogStyles() {
+        if (document.getElementById('lg-album-media-dialog-style')) return;
+        var style = document.createElement('style'); style.id = 'lg-album-media-dialog-style';
+        style.textContent = '.lg-album-media-dialog{border:0;padding:0;background:#111;border-radius:12px;max-width:94vw;max-height:90vh;overflow:hidden}.lg-album-media-dialog::backdrop{background:rgba(0,0,0,.88)}.lg-album-media-dialog img,.lg-album-media-dialog video{display:block;max-width:94vw;max-height:90vh;object-fit:contain}';
+        document.head.appendChild(style);
+    }());
     function put(el, value) { if (el) el.textContent = text(value); }
     function setImage(el, value, alt) {
         if (!el) return;
@@ -51,6 +57,40 @@
         var el = add(parent, 'img', classes);
         el.loading = 'lazy'; el.referrerPolicy = 'no-referrer'; setImage(el, url, alt);
         return el;
+    }
+    function video(parent, classes, url, alt, poster) {
+        var safe = safeUrl(url);
+        if (!safe) return null;
+        var el = add(parent, 'video', classes);
+        el.muted = true;
+        el.loop = false;
+        el.playsInline = true;
+        el.setAttribute('muted', '');
+        el.setAttribute('playsinline', '');
+        el.preload = 'metadata';
+        var cover = safeUrl(poster);
+        if (cover) el.poster = cover;
+        el.src = safe;
+        el.addEventListener('loadeddata', function () { el.classList.add('loaded'); });
+        el.addEventListener('error', function () { el.classList.add('loaded'); });
+        el.alt = text(alt);
+        return el;
+    }
+    var VIDEO_EXT = /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp)$/i;
+    var IMAGE_EXT = /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i;
+    function cleanPath(value) { return text(value).trim().split(/[?#]/)[0]; }
+    function isVideoUrl(value) { return VIDEO_EXT.test(cleanPath(value)); }
+    function isImageUrl(value) { return IMAGE_EXT.test(cleanPath(value)); }
+    function isVideoRow(row) {
+        var flag = row.isVideo ?? row.is_video ?? row.photo_type ?? row.type;
+        return flag === true || flag === 1 || flag === '1' || String(flag).toLowerCase() === 'video'
+            || isVideoUrl(row.photo_url || row.video_url || row.url || row.mediaUrl || row.photo_thumb);
+    }
+    function stillCover(row) {
+        var candidates = [row.VideoCover, row.video_cover, row.thumbUrl, row.thumb, row.photo_thumb];
+        var still = candidates.find(function (url) { return url && isImageUrl(url); });
+        if (still) return still;
+        return candidates.find(function (url) { return url && !isVideoUrl(url); }) || '';
     }
     function collection(host, entries, render, empty) {
         if (!host) return;
@@ -609,8 +649,16 @@
             });
             return own.map(function (photo) {
                 var thumb = text(photo.photo_thumb || photo.photo_url || photo.thumb || photo.url);
-                var full = text(photo.photo_url || photo.photo_thumb || photo.url || photo.thumb) || thumb;
-                return { thumb: thumb, full: full, video: !!(photo.isVideo || photo.is_video), title: text(photo.photo_text || photo.title) };
+                var full = text(photo.photo_url || photo.video_url || photo.url || photo.mediaUrl || photo.photo_thumb || photo.thumb) || thumb;
+                var isVideo = isVideoRow(photo) || isVideoUrl(full);
+                var cover = isVideo ? (stillCover(photo) || '') : '';
+                return {
+                    thumb: isVideo ? (cover || full) : thumb,
+                    full: full,
+                    video: isVideo,
+                    cover: cover,
+                    title: text(photo.photo_text || photo.title)
+                };
             });
         }
         // 内容库里还没有该相册的照片明细时，退化成封面单图，卡片不会空掉。
@@ -677,17 +725,47 @@
             if (gallery.length) {
                 var layout = albumMediaLayout(Math.min(gallery.length, 9));
                 var mediaBox = add(card, 'div', 'lg-media ' + layout.grid);
-                mediaBox.setAttribute('view-image', '');
                 var last = Math.min(gallery.length, 9) - 1;
                 gallery.slice(0, 9).forEach(function (photo, index) {
                     var box = add(mediaBox, 'div', 'lg-photo-box' + (layout.square ? ' square' : ''));
                     if (photo.video) {
                         box.classList.add('is-video');
                         box.dataset.videoUrl = photo.full;
-                        box.dataset.videoCover = photo.thumb;
+                        box.dataset.videoCover = photo.cover || '';
                     }
-                    var img = image(box, 'lg-photo', photo.thumb, photo.title || title);
-                    if (img && safeUrl(photo.full)) img.dataset.original = photo.full;
+                    var media = photo.video && !photo.cover && isVideoUrl(photo.thumb)
+                        ? video(box, 'lg-photo', photo.thumb, photo.title || title, photo.cover)
+                        : image(box, 'lg-photo', photo.cover || photo.thumb, photo.title || title);
+                    if (media && media.tagName === 'IMG' && safeUrl(photo.full)) media.dataset.original = photo.full;
+                    if (photo.video) icon(box, 'lg-video-icon ph-play');
+                    box.addEventListener('click', function (event) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (photo.video) {
+                        if (window.VideoModal) window.VideoModal.open(photo.full, photo.cover || '');
+                        else {
+                            var modalVideo = document.createElement('video');
+                            modalVideo.src = photo.full; modalVideo.poster = photo.cover || '';
+                            modalVideo.controls = true; modalVideo.autoplay = true; modalVideo.playsInline = true;
+                            var videoDialog = document.createElement('dialog'); videoDialog.className = 'lg-album-media-dialog';
+                            videoDialog.appendChild(modalVideo); document.body.appendChild(videoDialog);
+                            videoDialog.addEventListener('click', function (e) { if (e.target === videoDialog) videoDialog.close(); });
+                            videoDialog.addEventListener('close', function () { modalVideo.pause(); videoDialog.remove(); });
+                            videoDialog.showModal();
+                        }
+                            return;
+                        }
+                        var items = gallery.filter(function (entry) { return !entry.video; }).map(function (entry) { return entry.full || entry.thumb; });
+                        if (window.ViewImage && items.length) window.ViewImage.display(items, photo.full || photo.thumb);
+                        else {
+                            var imageDialog = document.createElement('dialog'); imageDialog.className = 'lg-album-media-dialog';
+                            var fullImage = document.createElement('img'); fullImage.src = photo.full || photo.thumb; fullImage.alt = photo.title || title;
+                            imageDialog.appendChild(fullImage); document.body.appendChild(imageDialog);
+                            imageDialog.addEventListener('click', function () { imageDialog.close(); });
+                            imageDialog.addEventListener('close', function () { imageDialog.remove(); });
+                            imageDialog.showModal();
+                        }
+                    });
                     add(box, 'span', 'lg-file-size');
                     watchFileSize(box, photo.thumb);
                     // 「+N」遮罩要叠在最后一格照片上，不能作为宫格的兄弟节点，
@@ -1417,7 +1495,16 @@
     }
     var api = window.LGSiteContent = { ready: null, refresh: refresh };
     function start() {
-        api.ready = refresh();
+        var boot = window.__LG_BOOTSTRAP__;
+        if (boot && typeof boot.site === 'object' && boot.site && Array.isArray(boot.albums)
+            && Array.isArray(boot.events) && Array.isArray(boot.moments) && Array.isArray(boot.milestones)) {
+            // Server-inlined snapshot: render synchronously during DOMContentLoaded,
+            // no /api/site-content round trip and no blank/"torn" first paint.
+            hydrate(boot);
+            api.ready = Promise.resolve(boot);
+        } else {
+            api.ready = refresh();
+        }
         // 数据请求失败时统计卡与大卡也要能点（它们的 DOM 是静态模板）。
         bindStatCards(); bindFeatureCard();
         if (window.jQuery) window.jQuery(document).on('pjax:start.lgSiteContent', function () {

@@ -63,10 +63,14 @@
   function renderListCounters() {
     var codes = listAlbumCodes();
     if (!codes.length) return;
-    codes.forEach(function (code) {
-      fetch(endpoint + '?album=' + encodeURIComponent(code), { credentials: 'same-origin' })
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (data) {
+    // One batched request instead of one per card; the server returns a map of
+    // { albumCode: counters }, cutting dozens of round trips on albums.php.
+    fetch(endpoint + '?albums=' + encodeURIComponent(codes.join(',')), { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (map) {
+        if (!map) return;
+        codes.forEach(function (code) {
+          var data = map[code];
           if (!data) return;
           document.querySelectorAll('[data-view-count="album:' + CSS.escape(code) + '"]').forEach(function (el) {
             el.textContent = n(data.views); el.title = n(data.uniqueViewers || 0) + ' 位独立访客';
@@ -77,8 +81,8 @@
             el.setAttribute('aria-pressed', data.liked ? 'true' : 'false');
             var icon = el.querySelector('.ph-heart'); if (icon) { icon.classList.toggle('ph-fill', !!data.liked); icon.classList.toggle('ph', !data.liked); }
           });
-        }).catch(function () {});
-    });
+        });
+      }).catch(function () {});
   }
   // 站点内容是异步渲染的，模板计数器初始写死为 0。 hydrate 完成后只读取一次
   // 真实计数（不增加浏览量），避免「第一次打开是 0，点一下点赞才刷新」。

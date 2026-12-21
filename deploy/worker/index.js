@@ -287,6 +287,27 @@ function contentSuffix(path) {
   return dot > slash ? path.slice(dot).toLowerCase() : "";
 }
 
+// Inline the site-content snapshot into HTML responses so the browser paints
+// the real data on first render instead of clearing the containers and waiting
+// ~0.7s for /api/site-content. This removes both the network round trip and the
+// blank/"torn" flash on albums.php and every other page that bootstraps content.
+function inlineBootstrap(html, payload) {
+  const safe = JSON.stringify(payload)
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+  const tag = "<script>window.__LG_BOOTSTRAP__=" + safe + ";</script>";
+  return html.includes("</head>") ? html.replace("</head>", tag + "</head>") : tag + html;
+}
+
+function siteContentPayload(data) {
+  const siteContent = data['site-content'] || {};
+  const messageTotal = Number(data['messages-list-all']?.data?.pagination?.total
+    ?? data['messages-list-all']?.data?.items?.length
+    ?? siteContent.messages?.length ?? 0);
+  return { ...siteContent, stats: { ...(siteContent.stats || {}), messages: { total: messageTotal } } };
+}
+
 function contentType(path) {
   return EXT_MAP[contentSuffix(path)] || "application/octet-stream";
 }
@@ -518,9 +539,7 @@ export default {
     }
     if (path === '/api/site-content') {
       if (!['GET', 'HEAD'].includes(request.method)) return jsonResponse({error: 'Method not allowed'}, 405);
-      const siteContent = data['site-content'] || {};
-      const messageTotal = Number(data['messages-list-all']?.data?.pagination?.total ?? data['messages-list-all']?.data?.items?.length ?? siteContent.messages?.length ?? 0);
-      const payload = jsonResponse({ ...siteContent, stats: { ...(siteContent.stats || {}), messages: { total: messageTotal } } });
+      const payload = jsonResponse(siteContentPayload(data));
       return request.method === 'HEAD' ? new Response(null, {headers: payload.headers}) : payload;
     }
     if (ADMIN_PAGES.has(path) || isAdminAsset(path)) {
@@ -612,6 +631,30 @@ export default {
         },
       });
     }
-    return fetchAsset(env, request, resolved, request.method);
+    const response = await fetchAsset(env, request, resolved, request.method);
+    // Only GET HTML pages get the inline bootstrap; assets, HEAD, and non-2xx
+    // responses are returned untouched.
+    const suffix = contentSuffix(resolved);
+    const isHtml = suffix === '.php' || suffix === '.html' || suffix === '.htm';
+    if (request.method === 'GET' && isHtml && (response.status === 200 || response.status === 206)) {
+      // Merge the live message board exactly like /api/site-content does, so the
+      // inlined snapshot is complete and the browser needs no follow-up fetch.
+      let bootData = data;
+      if (env.MESSAGES) {
+        try {
+          const stub = env.MESSAGES.get(env.MESSAGES.idFromName('public-messages'));
+          const liveResponse = await stub.fetch('https://messages.internal/list');
+          if (liveResponse.ok) bootData = mergeLiveMessages(bootData, await liveResponse.json());
+        } catch (_) { /* Keep the projected snapshot if live storage is unavailable. */ }
+      }
+      const html = await response.text();
+      const body = inlineBootstrap(html, siteContentPayload(bootData));
+      return new Response(body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    }
+    return response;
   },
 };

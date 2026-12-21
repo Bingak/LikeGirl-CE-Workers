@@ -34,16 +34,50 @@ window.ImglistApp = (function() {
         return dateStr;
     }
 
+    const VIDEO_EXT = /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp)$/i;
+    const IMAGE_EXT = /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i;
+
+    function cleanUrl(value) {
+        return String(value || '').trim().split(/[?#]/)[0];
+    }
+
+    function isVideoUrl(value) {
+        return VIDEO_EXT.test(cleanUrl(value));
+    }
+
+    function isImageUrl(value) {
+        return IMAGE_EXT.test(cleanUrl(value));
+    }
+
+    function isVideoItem(item) {
+        const flag = item.isVideo ?? item.is_video ?? item.photo_type ?? item.type;
+        return flag === true || flag === 1 || flag === '1' || String(flag).toLowerCase() === 'video'
+            || isVideoUrl(item.photo_url || item.video_url || item.url || item.photo_thumb);
+    }
+
+    function videoSource(item) {
+        return item.photo_url || item.video_url || item.url || (isVideoUrl(item.photo_thumb) ? item.photo_thumb : '');
+    }
+
+    function videoCover(item) {
+        const candidates = [item.VideoCover, item.video_cover, item.thumbUrl, item.thumb, item.photo_thumb];
+        const still = candidates.find(url => url && isImageUrl(url));
+        if (still) return still;
+        return candidates.find(url => url && !isVideoUrl(url)) || '';
+    }
+
     function buildCard(item) {
-        const isVideo = item.photo_type === 1;
+        const isVideo = isVideoItem(item);
+        const videoUrl = videoSource(item);
+        const coverUrl = videoCover(item);
         const thumbSrc = isVideo
-            ? (item.VideoCover || item.photo_thumb || item.photo_url)
+            ? (coverUrl || videoUrl || item.photo_thumb || item.photo_url)
             : (item.photo_thumb || item.photo_url);
         const showInfo = item.photo_text || item.photo_byname || item.photo_date;
         const showInfoClass = (showInfo && grid.dataset.showInfo === 'true') ? ' show-info-default' : '';
 
         const videoAttrs = isVideo
-            ? ` data-video-url="${escHtml(item.photo_url)}" data-video-cover="${escHtml(item.VideoCover)}"`
+            ? ` data-video-url="${escHtml(videoUrl)}" data-video-cover="${escHtml(coverUrl)}"`
             : '';
 
         // card 高度限制内联样式
@@ -64,6 +98,10 @@ window.ImglistApp = (function() {
         const playBtn = isVideo ? '<button class="play-btn"><i class="ph-fill ph-play"></i></button>' : '';
         const infoBtn = showInfo ? '<button class="info-toggle-btn"><i class="ph ph-info"></i></button>' : '';
         const titleHtml = item.photo_text ? `<p class="title">${escHtml(item.photo_text)}</p>` : '';
+        const mediaStyle = cardMinHeight ? ` style="min-height:${cardMinHeight}"` : '';
+        const mediaHtml = isVideo && !coverUrl
+            ? `<video class="bg-img video-thumb"${mediaStyle} src="${escHtml(videoUrl)}" muted playsinline preload="metadata" data-original="${escHtml(videoUrl)}"></video>`
+            : `<img class="bg-img lazy"${mediaStyle} data-src="${escHtml(thumbSrc)}" data-original="${escHtml(videoUrl || item.photo_url)}" alt="">`;
 
         // 头像
         const avatarHtml = item.up_avatar
@@ -86,8 +124,8 @@ window.ImglistApp = (function() {
         }
 
         return `<div class="imglist-masonry-col">
-            <div class="card${showInfoClass}"${videoAttrs}${cardStyle} data-original="${escHtml(item.photo_url)}">
-                <img class="bg-img lazy"${cardMinHeight ? ` style="min-height:${cardMinHeight}"` : ''} data-src="${escHtml(thumbSrc)}" data-original="${escHtml(item.photo_url)}" alt="">
+            <div class="card${showInfoClass}"${videoAttrs}${cardStyle} data-original="${escHtml(videoUrl || item.photo_url)}">
+                ${mediaHtml}
                 <div class="tags-group">${typeTag}${locationTag}</div>
                 ${playBtn}
                 ${infoBtn}
@@ -124,7 +162,7 @@ window.ImglistApp = (function() {
         const loadStart = Date.now();
 
         if (isFirstPage) {
-            loadingEl.style.display = '';
+            if (loadingEl) loadingEl.style.display = '';
         } else {
             setLoadingState(true);
         }
@@ -135,7 +173,7 @@ window.ImglistApp = (function() {
             success(res) {
                 if (res.code !== 200 || !res.data) {
                     loading = false;
-                    loadingEl.style.display = 'none';
+                    if (loadingEl) loadingEl.style.display = 'none';
                     setLoadingState(false);
                     return;
                 }
@@ -148,9 +186,9 @@ window.ImglistApp = (function() {
 
                 setTimeout(() => {
                     if (isFirstPage && data.counts) {
-                        const chipText = totalCountEl.querySelector('.lgnew-new-photo-head-chip-text');
+                        const chipText = totalCountEl && totalCountEl.querySelector('.lgnew-new-photo-head-chip-text');
                         if (chipText) chipText.textContent = `共 ${data.counts.total} 项`;
-                        totalCountEl.style.display = '';
+                        if (totalCountEl) totalCountEl.style.display = '';
                     }
 
                     // 记录渲染前的最后一个卡片，用于滚动定位
@@ -163,7 +201,7 @@ window.ImglistApp = (function() {
                     newItems.forEach(el => grid.appendChild(el));
 
                     if (isFirstPage) {
-                        loadingEl.style.display = 'none';
+                        if (loadingEl) loadingEl.style.display = 'none';
                         if (typeof Masonry !== 'undefined') {
                             msnry = new Masonry(grid, {
                                 itemSelector: '.imglist-masonry-col',
@@ -179,9 +217,14 @@ window.ImglistApp = (function() {
 
                     // 每张图片加载完成后触发 Masonry 重排
                     newItems.forEach(el => {
-                        const img = el.querySelector('.bg-img');
-                        if (img) {
-                            img.addEventListener('load', () => relayout(), { once: true });
+                        const media = el.querySelector('.bg-img');
+                        if (media) {
+                            const done = () => {
+                                media.classList.add('loaded');
+                                relayout();
+                            };
+                            media.addEventListener(media.tagName === 'VIDEO' ? 'loadeddata' : 'load', done, { once: true });
+                            if (media.tagName === 'VIDEO' && media.readyState >= 2) done();
                         }
                     });
 
@@ -189,8 +232,8 @@ window.ImglistApp = (function() {
                     if (window.lazyLoadInstance) window.lazyLoadInstance.update();
 
                     hasMore = data.pagination.has_more;
-                    loadMoreWrap.style.display = hasMore ? '' : 'none';
-                    loadDone.style.display = hasMore ? 'none' : '';
+                    if (loadMoreWrap) loadMoreWrap.style.display = hasMore ? '' : 'none';
+                    if (loadDone) loadDone.style.display = hasMore ? 'none' : '';
                     loading = false;
 
                     // 非首页 → 自动滚动到新内容区域（留 80px 顶部空间）
@@ -208,7 +251,7 @@ window.ImglistApp = (function() {
             },
             error() {
                 loading = false;
-                loadingEl.style.display = 'none';
+                if (loadingEl) loadingEl.style.display = 'none';
                 setLoadingState(false);
             }
         });
@@ -284,7 +327,8 @@ window.ImglistApp = (function() {
     function bindOnce() {
         if (!grid || boundGrid === grid) return;
         boundGrid = grid;
-        loadBtn.addEventListener('click', loadPage);
+        if (!loadBtn) loadBtn = document.getElementById('imglist-load-btn');
+        if (loadBtn) loadBtn.addEventListener('click', loadPage);
         grid.addEventListener('click', handleGridClick);
     }
 
@@ -312,8 +356,8 @@ window.ImglistApp = (function() {
         page = 0; loading = false; hasMore = true;
         if (msnry) { msnry.destroy(); msnry = null; }
         grid.innerHTML = '';
-        loadMoreWrap.style.display = 'none';
-        loadDone.style.display = 'none';
+        if (loadMoreWrap) loadMoreWrap.style.display = 'none';
+        if (loadDone) loadDone.style.display = 'none';
 
         bindOnce();
         loadPage();

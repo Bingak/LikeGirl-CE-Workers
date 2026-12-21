@@ -52,6 +52,13 @@
             return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
         },
 
+        /** 转义进入 HTML 属性的媒体地址 / 标题，避免引号截断播放器参数。 */
+        escapeAttr(value) {
+            return String(value == null ? '' : value).replace(/[&"<>']/g, char => ({
+                '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;', "'": '&#39;'
+            })[char]);
+        },
+
         /**
          * 计算相对时间
          * @param {string} year
@@ -497,7 +504,9 @@
                     </div>`;
 
                 case 'video':
-                    const videoCoverUrl = item.thumbUrl || '';
+                    const videoCoverUrl = String(item.thumbUrl || '');
+                    const videoMetaUrl = Utils.escapeAttr(item.mediaUrl);
+                    const videoMetaCover = Utils.escapeAttr(videoCoverUrl);
                     const vidMeta = item.mediaMeta || {};
                     const vidDuration = vidMeta.duration || item.duration || '';
                     const vidResLabel = vidMeta.resolutionLabel || '';
@@ -514,8 +523,8 @@
                             ${header}
                             <div class="lgnewui-time-line-card-content">
                                 ${titleAndDesc}
-                                <div class="lgnewui-time-line-media-container video-player" data-url="${item.mediaUrl}" onclick="if(window.VideoModal){window.VideoModal.open('${item.mediaUrl}', '${videoCoverUrl}');}else{console.warn('VideoModal not loaded');}" style="cursor:pointer; position:relative; overflow:hidden; border-radius:12px; height:256px;">
-                                    ${videoCoverUrl ? `<img src="${videoCoverUrl}" loading="lazy" style="width:100%; height:100%; object-fit:cover;">` : `<video src="${item.mediaUrl}" preload="metadata" muted playsinline style="width:100%; height:100%; object-fit:cover; pointer-events:none;"></video>`}
+                                <div class="lgnewui-time-line-media-container video-player" role="button" tabindex="0" aria-label="播放视频：${Utils.escapeAttr(item.title || '时间轴视频')}" data-video-url="${videoMetaUrl}" data-video-cover="${videoMetaCover}" style="cursor:pointer; position:relative; overflow:hidden; border-radius:12px; height:256px;">
+                                    ${videoCoverUrl ? `<img src="${videoMetaCover}" loading="lazy" alt="${Utils.escapeAttr(item.title || '视频封面')}" style="width:100%; height:100%; object-fit:cover;">` : `<video src="${videoMetaUrl}" preload="metadata" muted playsinline style="width:100%; height:100%; object-fit:cover; pointer-events:none;"></video>`}
                                     <div class="lgnewui-tl-video-play-icon"><i class="ph-fill ph-play"></i></div>
                                     ${vidMetaTags ? `<div class="lgnewui-tl-media-meta">${vidMetaTags}</div>` : ''}
                                 </div>
@@ -1052,8 +1061,21 @@
 
             const html = typeof row.content === 'string' ? row.content : '';
             const imageMatch = html.match(/<img[^>]+src\s*=\s*["']([^"']+)["']/i);
-            if (!row.mediaUrl && imageMatch) row.mediaUrl = imageMatch[1];
-            if (!row.type) row.type = row.mediaUrl ? 'image' : (row.videoUrl ? 'video' : 'text');
+            // 视频单独使用 mediaUrl，不能把正文里的插图误当成视频源。
+            // 兼容旧数据里的 videoUrl，以及只写了 MP4/WebM 地址但没填 type 的记录。
+            const requestedVideo = row.type === 'video' || !!(row.videoUrl || row.video_url) || (!row.type && /\.(mp4|webm|m4v|mov)(?:[?#]|$)/i.test(String(row.mediaUrl || '')));
+            const videoUrl = requestedVideo ? String(row.mediaUrl || row.videoUrl || row.video_url || '').trim() : '';
+            if (!requestedVideo && !row.mediaUrl && imageMatch) row.mediaUrl = imageMatch[1];
+            if (videoUrl) {
+                row.type = 'video';
+                row.mediaUrl = videoUrl;
+                row.thumbUrl = String(row.thumbUrl || row.videoCover || row.thumb || '').trim();
+            } else if (requestedVideo) {
+                // 选择了视频却没有可播放的地址：回退成文字卡，不把空地址交给播放器。
+                row.type = 'text';
+            } else if (!row.type) {
+                row.type = row.mediaUrl ? 'image' : 'text';
+            }
             // 后台可显式选择「文字 / 图片 / 文字+图片」；选了图片却没有图时回退成文字卡片，避免出现空白卡。
             if (row.type === 'image' && !row.mediaUrl) row.type = 'text';
             if (!row.desc) {

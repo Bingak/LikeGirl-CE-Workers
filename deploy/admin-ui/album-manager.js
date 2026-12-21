@@ -77,6 +77,32 @@
     return max + 1;
   }
 
+  var VIDEO_EXT = /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp)$/i;
+  var IMAGE_EXT = /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i;
+  function cleanPath(value) { return String(value || '').trim().split(/[?#]/)[0]; }
+  function isVideoUrl(value) { return VIDEO_EXT.test(cleanPath(value)); }
+  function isImageUrl(value) { return IMAGE_EXT.test(cleanPath(value)); }
+  function isVideoPhoto(photo) {
+    var flag = photo && (photo.isVideo ?? photo.is_video ?? photo.photo_type ?? photo.type);
+    return flag === true || flag === 1 || flag === '1' || String(flag).toLowerCase() === 'video'
+      || isVideoUrl(photo && (photo.photo_url || photo.video_url || photo.url || photo.photo_thumb));
+  }
+  function videoSource(photo) {
+    if (!photo) return '';
+    return photo.photo_url || photo.video_url || photo.url || (isVideoUrl(photo.photo_thumb) ? photo.photo_thumb : '');
+  }
+  function coverSource(photo) {
+    if (!photo) return '';
+    var candidates = [photo.VideoCover, photo.video_cover, photo.thumbUrl, photo.thumb, photo.photo_thumb];
+    var still = candidates.find(function (url) { return url && isImageUrl(url); });
+    if (still) return still;
+    return candidates.find(function (url) { return url && !isVideoUrl(url); }) || '';
+  }
+  function fileIsVideo(file) {
+    var type = String(file && file.type || '').toLowerCase();
+    return type.indexOf('video/') === 0 || isVideoUrl(file && file.name);
+  }
+
   function compress(file, quality) {
     var api = window.LGMediaCompression || {};
     if (file.type.indexOf('video/') === 0 && typeof api.compressVideo === 'function') {
@@ -89,6 +115,8 @@
   }
 
   function upload(file, folder) {
+    var transport = window.LGMediaTransport;
+    if (transport && typeof transport.upload === 'function') return transport.upload(file, folder);
     return new Promise(function (resolve, reject) {
       var form = new FormData();
       form.append('file', file, file.name);
@@ -465,20 +493,35 @@
       checkbox.dataset.index = String(photoIndex);
       node.appendChild(checkbox);
 
-      var thumbUrl = String(photo.photo_thumb || photo.photo_url || '');
+      var video = isVideoPhoto(photo);
+      var videoUrl = videoSource(photo);
+      var coverUrl = coverSource(photo);
+      var thumbUrl = coverUrl || (video ? videoUrl : String(photo.photo_thumb || photo.photo_url || ''));
       var visual = el('div', 'album-manager__tile-visual');
       if (thumbUrl) {
-        var image = el('img');
-        image.src = thumbUrl;
-        image.alt = String(photo.photo_text || ('照片 ' + (photoIndex + 1)));
-        // 后台相册页在 WebView 里滚动很快，lazy 解码跟不上会出现整屏空白，改为立即解码。
-        image.loading = 'eager';
-        image.decoding = 'async';
-        visual.appendChild(image);
+        if (video && !coverUrl && videoUrl) {
+          var preview = el('video');
+          preview.src = videoUrl;
+          preview.muted = true;
+          preview.loop = false;
+          preview.playsInline = true;
+          preview.preload = 'metadata';
+          preview.setAttribute('muted', '');
+          preview.setAttribute('playsinline', '');
+          visual.appendChild(preview);
+        } else {
+          var image = el('img');
+          image.src = thumbUrl;
+          image.alt = String(photo.photo_text || ('照片 ' + (photoIndex + 1)));
+          // 后台相册页在 WebView 里滚动很快，lazy 解码跟不上会出现整屏空白，改为立即解码。
+          image.loading = 'eager';
+          image.decoding = 'async';
+          visual.appendChild(image);
+        }
       } else {
         visual.appendChild(el('span', 'album-manager__tile-placeholder', '▧'));
       }
-      if (photo.isVideo) visual.appendChild(el('span', 'album-manager__video-badge', '▶ 视频'));
+      if (video) visual.appendChild(el('span', 'album-manager__video-badge', '▶ 视频'));
       node.appendChild(visual);
 
       var meta = el('div', 'album-manager__tile-meta');
@@ -565,7 +608,12 @@
     function setCover(album, details) {
       var chosen = selectedPhotos(details);
       if (!chosen.length) { setStatus(details, '请先勾选一张照片作为封面。'); return; }
-      album.cover = String(chosen[0].photo_thumb || chosen[0].photo_url || '');
+      var first = chosen[0];
+      album.cover = coverSource(first) || (!isVideoPhoto(first) ? String(first.photo_thumb || first.photo_url || '') : '');
+      if (!album.cover && isVideoPhoto(first)) {
+        setStatus(details, '视频需要单独填写图片封面后才能作为相册封面。');
+        return;
+      }
       dirty();
       rerender();
       setStatus(details, '已把第 ' + (photosForAlbum(album, albums().indexOf(album), albums(), photos())
@@ -738,7 +786,7 @@
       picker.addEventListener('change', function () {
         var files = Array.prototype.slice.call(picker.files || []);
         if (!files.length) return;
-        var quality = 0.8;
+        var quality = (window.LGMediaCompression && window.LGMediaCompression.DEFAULT_QUALITY) || 0.7;
         var chain = Promise.resolve();
         var added = 0;
         setStatus(details, '正在处理 1 / ' + files.length + '…');
@@ -757,7 +805,7 @@
                 photo_location: '',
                 photo_lng: 0,
                 photo_lat: 0,
-                isVideo: String(result.type || file.type).indexOf('video/') === 0
+                isVideo: String(result.type || prepared.type || file.type).indexOf('video/') === 0 || fileIsVideo(file)
               });
               added += 1;
             });
@@ -769,7 +817,7 @@
         });
         chain.then(function () {
           if (added) dirty();
-          setStatus(details, '已添加 ' + added + ' 张照片，请记得保存更改。');
+          setStatus(details, '已添加 ' + added + ' 项（含照片/视频），请记得保存更改。');
           rerender();
         });
       });

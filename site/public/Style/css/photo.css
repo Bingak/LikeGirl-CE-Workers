@@ -562,6 +562,25 @@ body {
     opacity: 1;
 }
 
+/* 视频没有单独封面时，用静音 preload 的视频首帧充当卡片背景。 */
+.lgnewui-new-photo .bg-img.video-thumb {
+    aspect-ratio: 9 / 16;
+    height: auto;
+    object-fit: cover;
+    opacity: 0;
+}
+
+.lgnewui-new-photo .bg-img.video-thumb.loaded {
+    opacity: 1;
+}
+
+@media screen and (max-width: 480px) {
+    .lgnewui-new-photo .bg-img.video-thumb {
+        aspect-ratio: 3 / 4;
+        min-height: 180px;
+    }
+}
+
 /* 左上角：Mini 标签聚合 */
 .lgnewui-new-photo .tags-group {
     position: absolute;

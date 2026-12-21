@@ -300,7 +300,7 @@ def apply_snapshot(api_data):
         detail_photos = [_detail_photo(p, i) for i, p in enumerate(photos) if str(p.get("album_code", p.get("album_id", code))) == code]
         detail = _photo_list(album, detail_photos)
         api_data[f"photos_{code}_p1"] = detail
-        api_data[f"map_album_photos_{code}"] = {"photos":[{"id":p["id"],"url":p["photo_url"],"thumb":p["photo_thumb"],"date":p["photo_date"],"location":p["photo_location"],"coords":_coords(p),"isVideo":p["isVideo"]} for p in detail_photos],"code":code}
+        api_data[f"map_album_photos_{code}"] = {"photos":[{"id":p["id"],"url":p["photo_url"],"thumb":p["photo_thumb"],"date":p["photo_date"],"location":p["photo_location"],"coords":_coords(p),"isVideo":p["isVideo"],"photo_type":p["photo_type"],"VideoCover":p["VideoCover"]} for p in detail_photos],"code":code}
     # Reply endpoint captures are separate per parent id; static content has no private replies.
     for msg in messages:
         if msg.get("parent_id") is None:
@@ -375,11 +375,56 @@ def _map_event(e):
             "thumb":e.get("thumb", ""), "coords":_coords(e), "icon":e.get("icon", 0), "imgurl":e.get("imgurl", "")}
 
 
+VIDEO_EXT = re.compile(r"\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp)$", re.I)
+IMAGE_EXT = re.compile(r"\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$", re.I)
+
+
+def _clean_path(value):
+    return str(value or "").split("?", 1)[0].split("#", 1)[0]
+
+
+def _is_video_url(value):
+    return bool(VIDEO_EXT.search(_clean_path(value)))
+
+
+def _is_image_url(value):
+    return bool(IMAGE_EXT.search(_clean_path(value)))
+
+
+def _photo_is_video(p):
+    flag = p.get("isVideo", p.get("is_video", p.get("photo_type", p.get("type"))))
+    if flag is True or flag == 1 or flag == "1" or str(flag).lower() == "video":
+        return True
+    return any(_is_video_url(p.get(key)) for key in ("photo_url", "video_url", "url", "mediaUrl", "photo_thumb"))
+
+
+def _photo_video_url(p):
+    for key in ("photo_url", "video_url", "url", "mediaUrl"):
+        if p.get(key):
+            return p.get(key)
+    return p.get("photo_thumb") if _is_video_url(p.get("photo_thumb")) else ""
+
+
+def _photo_cover(p):
+    candidates = [p.get("VideoCover"), p.get("video_cover"), p.get("thumbUrl"), p.get("thumb"), p.get("photo_thumb")]
+    for url in candidates:
+        if url and _is_image_url(url):
+            return url
+    for url in candidates:
+        if url and not _is_video_url(url):
+            return url
+    return ""
+
+
 def _detail_photo(p, index):
+    video = _photo_is_video(p)
+    url = _photo_video_url(p) or p.get("photo_url") or p.get("url") or ""
+    cover = _photo_cover(p) if video else ""
     return {"id":p.get("id", index+1), "photo_text":p.get("photo_text", p.get("title", "")),
-            "photo_url":p.get("photo_url", p.get("url", "")), "photo_thumb":p.get("photo_thumb", p.get("thumb", p.get("url", ""))),
+            "photo_url":url, "photo_thumb":p.get("photo_thumb", p.get("thumb", p.get("url", ""))),
             "photo_date":p.get("photo_date", p.get("date", "")), "photo_location":p.get("photo_location", p.get("location", "")),
-            "isVideo":bool(p.get("isVideo", p.get("is_video", False))), "photo_lat":p.get("photo_lat"), "photo_lng":p.get("photo_lng")}
+            "isVideo":video, "photo_type":1 if video else 0, "VideoCover":cover, "video_cover":cover, "thumbUrl":cover,
+            "photo_lat":p.get("photo_lat"), "photo_lng":p.get("photo_lng")}
 
 
 def _photo_list(album, photos):

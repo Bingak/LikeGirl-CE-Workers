@@ -6,7 +6,7 @@
   'use strict';
 
   var MAX_BYTES = 100 * 1024 * 1024;
-  var DEFAULT_QUALITY = 0.7;
+  var DEFAULT_QUALITY = (window.LGMediaCompression && window.LGMediaCompression.DEFAULT_QUALITY) || 0.7;
   var FOLDER = 'Love/XiangCe';
   var uploadSessions = Object.create(null);
 
@@ -54,6 +54,10 @@
   }
 
   function post(file, folder, onProgress) {
+    var transport = window.LGMediaTransport;
+    if (transport && typeof transport.upload === 'function') {
+      return transport.upload(file, folder, { onProgress: onProgress });
+    }
     return new Promise(function (resolve, reject) {
       var form = new FormData();
       form.append('file', file, file.name);
@@ -112,7 +116,7 @@
 
     var head = el('div', 'batch-upload__head');
     head.appendChild(el('h2', null, '批量上传照片'));
-    head.appendChild(el('p', 'batch-upload__hint', '一次选择多张照片或视频，会按当前压缩率逐张压缩后上传，并自动归入所选相册。数值越大，画质越好，文件越大。'));
+    head.appendChild(el('p', 'batch-upload__hint', '一次选择多张照片或视频，会按当前压缩率逐张压缩后上传，并自动归入所选相册。默认 70%，数值越小文件越小，数值越大画质越好。'));
     panel.appendChild(head);
 
     var controls = el('div', 'batch-upload__controls');

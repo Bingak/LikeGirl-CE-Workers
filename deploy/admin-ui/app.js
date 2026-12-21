@@ -22,7 +22,7 @@
     dialogues: {role:'male', type:'text', content:''},
     data: {id:1, settings:{}, dialogues:[]},
     about: {title:'', content:''},
-    timeline: {title:'', date:'', content:'', city:'', coords:[null, null]},
+    timeline: {title:'', date:'', content:'', city:'', coords:[null, null], type:'text', mediaUrl:'', thumbUrl:'', duration:''},
     loveDays: {id:1, title:'', date:'', desc:'', note:'', annual:false, done:true, city:'', coords:[null, null]},
     articles: {id:1, title:'', author:'', bodyHtml:'', date:''}
   };
@@ -45,8 +45,10 @@
     photo_location:'照片地点', photo_lng:'经度', photo_lat:'纬度', image:'图片地址', thumb:'缩略图地址', about:'关于',
     siteStartTime:'建站日期（我们的小世界）',
     timestamp:'时间戳', parent_id:'父留言编号', author:'作者', bodyHtml:'正文（HTML）', Value:'值', date:'日期',
-    annual:'每年重复', updated_at:'更新时间'
+    annual:'每年重复', updated_at:'更新时间', mediaUrl:'视频地址', thumbUrl:'视频封面', duration:'视频时长'
   };
+  var VIDEO_EXT = /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp)$/i;
+  function looksLikeVideoUrl(value) { return VIDEO_EXT.test(String(value || '').trim().split(/[?#]/)[0]); }
   function formatChinaTime(date) {
     var parts = new Intl.DateTimeFormat('en-US', {
       timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -210,6 +212,10 @@
     var row = document.createElement('div');
     row.className = 'field-row';
     row.dataset.path = JSON.stringify(path);
+    if (path[0] === 'timeline' && ['mediaUrl', 'thumbUrl', 'duration'].indexOf(key) >= 0) {
+      row.classList.add('timeline-video-only');
+      row.hidden = key !== 'mediaUrl';
+    }
     if (isRoleOwnedPath(path) && path[0] === 'location') row.classList.add('owner-hidden');
     var label = document.createElement('label');
     label.className = 'field-label';
@@ -337,8 +343,9 @@
       var bodyPicker = document.createElement('input'); bodyPicker.type = 'file'; bodyPicker.accept = 'image/*,video/*'; bodyPicker.className = 'media-picker'; bodyPicker.dataset.insertIntoBody = 'true'; bodyPicker.setAttribute('aria-label', '选择插入正文的图片或视频');
       bodyMedia.appendChild(bodyPicker); row.appendChild(bodyMedia);
     } else if (key === 'type' && path[0] === 'timeline' && (value === undefined || value === null || typeof value === 'string')) {
-      // 时间轴类型只保留三种前台真正支持的卡片：文字 / 图片 / 文字+图片。
-      var timelineValue = String(value || 'text') === 'image' ? 'image' : (String(value || '') === 'text-image' ? 'text-image' : 'text');
+      // 时间轴类型：文字 / 图片 / 文字+图片 / 视频（视频与正文插图分开存储）。
+      var timelineRawType = String(value || 'text');
+      var timelineValue = ['image', 'text-image', 'video'].indexOf(timelineRawType) >= 0 ? timelineRawType : 'text';
       input = document.createElement('input');
       input.type = 'hidden';
       input.className = 'lg-dropdown__value-host';
@@ -347,7 +354,13 @@
       input.dataset.path = JSON.stringify(path);
       input.dataset.valueType = 'string';
       input.value = timelineValue;
-      var timelineOptions = [{ value: 'text', label: '文字' }, { value: 'image', label: '图片' }, { value: 'text-image', label: '文字 + 图片' }];
+      var timelineOptions = [{ value: 'text', label: '文字' }, { value: 'image', label: '图片' }, { value: 'text-image', label: '文字 + 图片' }, { value: 'video', label: '视频' }];
+      function toggleTimelineVideoFields(show) {
+        Array.prototype.forEach.call(parent.querySelectorAll('.timeline-video-only'), function (field) {
+          var path = JSON.parse(field.dataset.path || '[]');
+          field.hidden = !show || path[path.length - 1] !== 'mediaUrl';
+        });
+      }
       row.appendChild(label);
       if (window.LGDropdown) {
         var timelineDropdown = window.LGDropdown.create({
@@ -359,6 +372,7 @@
           onChange: function (newValue) {
             input.value = newValue;
             input.dispatchEvent(new Event('input', { bubbles: true }));
+            toggleTimelineVideoFields(newValue === 'video');
           }
         });
         row.appendChild(input);
@@ -381,6 +395,7 @@
         timelineFallback.addEventListener('change', function () {
           timelineHidden.value = timelineFallback.value;
           timelineHidden.dispatchEvent(new Event('input', { bubbles: true }));
+          toggleTimelineVideoFields(timelineFallback.value === 'video');
         });
         row.appendChild(timelineHidden);
         row.appendChild(timelineFallback);
@@ -475,7 +490,7 @@
       row.classList.add('field-readonly');
       var articleHint = document.createElement('span'); articleHint.className = 'field-hint ownership-hint'; articleHint.textContent = '作者由当前登录账号确定'; row.appendChild(articleHint);
     }
-    var MEDIA_KEYS = ['url', 'cover', 'photo_url', 'avatar', 'imgurl', 'image'];
+    var MEDIA_KEYS = ['url', 'cover', 'photo_url', 'avatar', 'imgurl', 'image', 'mediaUrl', 'thumbUrl'];
     if (MEDIA_KEYS.indexOf(key) >= 0) {
       input.placeholder = 'https://… 或 /uploads/…';
       // The shared media-upload.js module owns compression, section routing and
@@ -488,7 +503,7 @@
     if (key === 'photo_thumb' && path[0] === 'photos') {
       // 缩略图不再单独上传：留空时前端直接用照片地址，避免相册里出现两个上传卡片。
       var thumbHint = document.createElement('span'); thumbHint.className = 'field-hint ownership-hint';
-      thumbHint.textContent = '自动使用「照片地址」；如需单独封面可在此填写地址。';
+      thumbHint.textContent = '自动使用「照片地址」；视频请在此填写图片封面地址，避免把视频地址当图片显示。';
       row.appendChild(thumbHint);
     }
     var photoCoordinate = (key === 'photo_lng' || key === 'photo_lat') && path[0] === 'photos';
@@ -667,8 +682,20 @@
     }
     // 时间轴的卡片类型（文字/图片/文字+图片）历史数据没有这个键；补上后编辑面板才会出现三选一，
     // 默认按正文里有没有图片来判断，保证与前台当前展示一致。
-    if (path[0] === 'timeline' && path.length === 2 && !Object.prototype.hasOwnProperty.call(object, 'type')) {
-      object.type = /<img\b/i.test(String(object.content || '')) ? 'text-image' : 'text';
+    if (path[0] === 'timeline' && path.length === 2) {
+      if (!Object.prototype.hasOwnProperty.call(object, 'type')) {
+        object.type = /<img\b/i.test(String(object.content || '')) ? 'text-image' : 'text';
+      }
+      // 视频条目需要独立的视频源、封面和时长；补空键让旧记录也能在后台补充视频。
+      ['mediaUrl', 'thumbUrl', 'duration'].forEach(function (key) {
+        if (!Object.prototype.hasOwnProperty.call(object, key)) object[key] = '';
+      });
+    }
+    // 老相册条目可能没有 isVideo；按视频扩展名补齐，后台才会显示视频徽标和预览。
+    if (path[0] === 'photos' && path.length === 2) {
+      if (!Object.prototype.hasOwnProperty.call(object, 'isVideo')) {
+        object.isVideo = looksLikeVideoUrl(object.photo_url || object.photo_thumb || object.url);
+      }
     }
     Object.keys(object).forEach(function (key) {
       // 纪念日设置里「已完成」和「坐标」没有实际用途，编辑界面不再暴露；

@@ -8,6 +8,8 @@
     location: 'Love/TouXiang'
   };
   var MAX_BYTES = 100 * 1024 * 1024;
+  var MIN_QUALITY = 0.45;
+  var MAX_QUALITY = 0.95;
   var DEFAULT_QUALITY = 0.7;
   var liveUpload = null;
 
@@ -36,8 +38,14 @@
     return '';
   }
 
+  function normalizeQuality(quality) {
+    var value = Number(quality);
+    if (!Number.isFinite(value)) value = DEFAULT_QUALITY;
+    return Math.min(MAX_QUALITY, Math.max(MIN_QUALITY, value));
+  }
+
   function videoBitrate(quality) {
-    var normalized = Math.min(0.95, Math.max(0.45, Number(quality) || DEFAULT_QUALITY));
+    var normalized = normalizeQuality(quality);
     return Math.round(450000 + ((normalized - 0.45) / 0.5) * 2550000);
   }
 
@@ -340,6 +348,7 @@
     });
   }
   function imageAsWebp(file, quality) {
+    quality = normalizeQuality(quality);
     return new Promise(function (resolve) {
       var type = String(file.type || '');
       if (type.indexOf('image/') !== 0) return resolve(file);
@@ -384,6 +393,23 @@
     preview.appendChild(link);
   }
 
+  function markPhotoVideo(target, resultType) {
+    if (!target || !target.dataset || !target.dataset.path) return;
+    var path;
+    try { path = JSON.parse(target.dataset.path); } catch (_) { return; }
+    if (!Array.isArray(path) || path[0] !== 'photos' || path[path.length - 1] !== 'photo_url') return;
+    var isVideo = String(resultType || '').indexOf('video/') === 0;
+    var flagPath = JSON.stringify(path.slice(0, -1).concat(['isVideo']));
+    Array.prototype.forEach.call(document.querySelectorAll('.field-row'), function (row) {
+      if (row.dataset.path !== flagPath) return;
+      var checkbox = row.querySelector('input[type="checkbox"]');
+      if (checkbox) {
+        checkbox.checked = isVideo;
+        checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+  }
+
   var liveUploadInput = null;
 
   function videoReasonText(reason) {
@@ -402,10 +428,42 @@
     return reasons[reason] || '已改为上传原视频';
   }
 
+  function extractVideoMetadata(file) {
+    return new Promise(function (resolve) {
+      var video = document.createElement('video');
+      var objectUrl = URL.createObjectURL(file);
+      var settled = false;
+      var timer = window.setTimeout(function () { finish(null); }, 15000);
+      function finish(value) {
+        if (settled) return;
+        settled = true; window.clearTimeout(timer);
+        video.removeAttribute('src'); video.load();
+        URL.revokeObjectURL(objectUrl); video.remove(); resolve(value);
+      }
+      video.preload = 'auto'; video.muted = true; video.playsInline = true;
+      video.onloadeddata = function () {
+        var duration = Number(video.duration);
+        if (!Number.isFinite(duration) || duration <= 0) { finish(null); return; }
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.min(video.videoWidth || 640, 1280);
+        canvas.height = Math.min(video.videoHeight || 360, 1280);
+        try {
+          var context = canvas.getContext('2d');
+          if (!context) { finish({ duration: duration, poster: null }); return; }
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(function (blob) { finish({ duration: duration, poster: blob }); }, 'image/jpeg', 0.82);
+        } catch (_) { finish({ duration: duration, poster: null }); }
+      };
+      video.onerror = function () { finish(null); };
+      video.src = objectUrl;
+    });
+  }
+
   function upload(input, file, quality, replaceTarget) {
     if (liveUpload) { showStatus('已有上传任务进行中，请稍候。', 0, true); if (input.classList.contains('media-picker')) { input.disabled = false; input.value = ''; } return; }
     if (file.size < 1 || file.size > MAX_BYTES) { showStatus('文件为空或超过 100 MiB 上传限制。', 0, true); if (input.classList.contains('media-picker')) { input.disabled = false; input.value = ''; } return; }
     var video = file.type.indexOf('video/') === 0;
+    var metadataPromise = video ? extractVideoMetadata(file) : Promise.resolve(null);
     var before = file.size;
     liveUpload = true; liveUploadInput = input;
     showStatus(video ? '正在压缩视频…' : '正在压缩图片…', 0, false, 'compress');
@@ -429,18 +487,25 @@
     prepare.then(function (prepared) {
       var optimized = prepared.file;
       var ratio = before ? Math.round(optimized.size / before * 100) : 100;
-      var form = new FormData(); form.append('file', optimized, optimized.name); form.append('folder', folderFor(input, replaceTarget));
       var verb = video ? '视频' : '图片';
+      var folder = folderFor(input, replaceTarget);
+      function reportUpload(pct) {
+        var detail = video
+          ? (prepared.compressed ? '视频压缩后上传（为原始的 ' + ratio + '%）' : '视频原始文件上传')
+          : (prepared.compressed ? '图片压缩后上传（为原始的 ' + ratio + '%）' : '图片保持原图上传');
+        showStatus(detail + '：' + pct + '%', pct, false, 'upload');
+      }
+      var transport = window.LGMediaTransport;
+      if (transport && typeof transport.upload === 'function') {
+        return transport.upload(optimized, folder, { onProgress: reportUpload });
+      }
+      var form = new FormData(); form.append('file', optimized, optimized.name); form.append('folder', folder);
       return new Promise(function (resolve, reject) {
         var xhr = new XMLHttpRequest();
         xhr.open('POST', '/api/media/upload'); xhr.withCredentials = true;
         xhr.upload.onprogress = function (event) {
           if (!event.lengthComputable) { showStatus('正在上传' + verb + '…', 0, false, 'upload'); return; }
-          var pct = Math.round(event.loaded / event.total * 100);
-          var detail = video
-            ? (prepared.compressed ? '视频压缩后上传（为原始的 ' + ratio + '%）' : '视频原始文件上传')
-            : (prepared.compressed ? '图片压缩后上传（为原始的 ' + ratio + '%）' : '图片保持原图上传');
-          showStatus(detail + '：' + pct + '%', pct, false, 'upload');
+          reportUpload(Math.round(event.loaded / event.total * 100));
         };
         xhr.onerror = function () { reject({ code: 'network', status: xhr.status || 0 }); };
         xhr.onload = function () {
@@ -451,6 +516,37 @@
         };
         xhr.send(form);
       }).then(function (result) {
+        if (video) metadataPromise.then(function (meta) {
+          if (!meta) return;
+          var path = input.classList.contains('media-picker') && input.closest('.field-row');
+          if (!path) return;
+          var details = path.parentElement;
+          var fields = details ? details.querySelectorAll('.field-row') : [];
+          var parsed = [];
+          try { parsed = JSON.parse(path.dataset.path || '[]'); } catch (_) {}
+          if (!parsed.length || parsed[0] !== 'timeline') return;
+          var prefix = JSON.stringify(parsed.slice(0, -1)).slice(0, -1);
+          Array.prototype.forEach.call(fields, function (field) {
+            var fieldPath = field.dataset.path || '';
+            if (fieldPath.indexOf(prefix) !== 0) return;
+            var target = field.querySelector('.field-input:not([type="file"])');
+            if (!target) return;
+            if (fieldPath.indexOf('"duration"') >= 0) {
+              target.value = String(Math.round(meta.duration)); target.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          });
+          if (meta.poster) {
+            var posterFile = new File([meta.poster], 'video-cover.jpg', { type: 'image/jpeg' });
+            var transport = window.LGMediaTransport;
+            if (transport && typeof transport.upload === 'function') transport.upload(posterFile, folder, {}).then(function (cover) {
+              Array.prototype.forEach.call(fields, function (field) {
+                if ((field.dataset.path || '').indexOf('"thumbUrl"') < 0) return;
+                var target = field.querySelector('.field-input:not([type="file"])');
+                if (target) { target.value = cover.url; target.dispatchEvent(new Event('input', { bubbles: true })); }
+              });
+            }).catch(function () {});
+          }
+        });
         if (replaceTarget && replaceTarget.dataset.visualEnhanced === 'true' && !replaceTarget.dispatchEvent(new CustomEvent('admin:insert-media', { cancelable: true, detail: result }))) {
           // The visual editor inserted the media into its current selection.
         } else if (replaceTarget && typeof replaceTarget.setRangeText === 'function') {
@@ -467,7 +563,11 @@
         } else if (input.classList.contains('media-picker')) {
           var row = input.closest('.field-row');
           var target = row && row.querySelector('.field-input:not([type="file"])');
-          if (target) { target.value = result.url; target.dispatchEvent(new Event('input', { bubbles: true })); }
+          if (target) {
+            target.value = result.url;
+            target.dispatchEvent(new Event('input', { bubbles: true }));
+            markPhotoVideo(target, result.type || optimized.type || file.type);
+          }
         }
         updatePreview(input, result.url, result.type || optimized.type || file.type, replaceTarget);
         showStatus('上传完成：' + result.name + '（' + folderFor(input, replaceTarget) + '）', 100, false, '');
@@ -487,7 +587,7 @@
     var qualityRow = document.createElement('div'); qualityRow.className = 'media-upload-quality';
     var label = document.createElement('label');
     var labelText = document.createElement('span'); labelText.textContent = '压缩率';
-    var range = document.createElement('input'); range.type = 'range'; range.min = '0.45'; range.max = '0.95'; range.step = '0.05'; range.value = String(DEFAULT_QUALITY);
+    var range = document.createElement('input'); range.type = 'range'; range.min = String(MIN_QUALITY); range.max = String(MAX_QUALITY); range.step = '0.05'; range.value = String(DEFAULT_QUALITY);
     range.setAttribute('aria-label', '图片与视频压缩质量');
     var output = document.createElement('output'); output.textContent = Math.round(DEFAULT_QUALITY * 100) + '%';
     range.addEventListener('input', function () { output.textContent = Math.round(Number(range.value) * 100) + '%'; });
@@ -495,14 +595,20 @@
     qualityRow.appendChild(label); qualityRow.appendChild(output); card.appendChild(qualityRow);
 
     var note = document.createElement('span'); note.className = 'media-folder-hint';
-    note.textContent = '数值越大，画质越好，文件越大。图片统一转为 WebP（浏览器不支持时回退 JPG），动图与 SVG 保留原文件；视频在浏览器内以 WebM 重新编码。';
+    note.textContent = '默认 70%，数值越小文件越小，数值越大画质越好。图片统一转为 WebP（浏览器不支持时回退 JPG），动图与 SVG 保留原文件；视频在浏览器内以 WebM 重新编码。';
     card.appendChild(note);
     return card;
   }
 
   function decorate(input) {
     if (input.dataset.mediaEnhanced) return;
-    input.dataset.mediaEnhanced = 'true'; input.accept = 'image/*,video/*';
+    var fieldRow = input.closest('.field-row');
+    var fieldPath = [];
+    try { fieldPath = JSON.parse((fieldRow && fieldRow.dataset.path) || '[]'); } catch (_) {}
+    var fieldKey = fieldPath[fieldPath.length - 1];
+    // 时间轴的视频源和封面是两种不同的媒体，不能把视频文件塞进封面图片框。
+    input.accept = fieldKey === 'mediaUrl' ? 'video/*' : (fieldKey === 'thumbUrl' || fieldKey === 'thumb' ? 'image/*' : 'image/*,video/*');
+    input.dataset.mediaEnhanced = 'true';
     var row = input.closest('.field-row') || (input.classList.contains('media-picker-shell') ? input.parentElement : null);
     if (!row) return;
     // The body editor keeps its picker inside a hidden shell; the card belongs to
@@ -518,6 +624,11 @@
     if (input.classList.contains('batch-upload__picker')) return; // batch upload owns its own change handler
     var file = input.files && input.files[0]; if (!file) return;
     if (!(file.type.startsWith('image/') && file.type !== 'image/svg+xml') && !file.type.startsWith('video/')) { showStatus('仅支持栅格图片和视频文件。', 0, true); return; }
+    var pickerPath = [];
+    try { pickerPath = JSON.parse((input.closest('.field-row') && input.closest('.field-row').dataset.path) || '[]'); } catch (_) {}
+    var pickerKey = pickerPath[pickerPath.length - 1];
+    if (pickerKey === 'mediaUrl' && !file.type.startsWith('video/')) { showStatus('视频地址只能上传视频文件。', 0, true); input.value = ''; return; }
+    if ((pickerKey === 'thumbUrl' || pickerKey === 'thumb') && !file.type.startsWith('image/')) { showStatus('视频封面只能上传图片文件。', 0, true); input.value = ''; return; }
     event.preventDefault(); event.stopImmediatePropagation();
     var shell = input.closest('.media-picker-shell');
     var row = input.closest('.field-row');
@@ -541,8 +652,10 @@
   document.querySelectorAll('input[type="file"]').forEach(decorate);
 
   window.LGMediaCompression = {
+    DEFAULT_QUALITY: DEFAULT_QUALITY,
     videoCompressionSupport: videoCompressionSupport,
     chooseVideoMimeType: chooseVideoMimeType,
+    normalizeQuality: normalizeQuality,
     videoBitrate: videoBitrate,
     compressVideo: compressVideo,
     imageAsWebp: imageAsWebp,

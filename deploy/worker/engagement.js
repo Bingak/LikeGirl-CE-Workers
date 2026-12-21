@@ -185,6 +185,20 @@ export async function handleEngagement(request, env, albumRecords = null) {
   const cookies = request.headers.get('Cookie') || '';
   const visitorCookie = cookies.split(';').map((part) => part.trim()).find((part) => part.startsWith('lg_visit='));
   const visitor = visitorCookie ? visitorCookie.slice(COOKIE.length + 1) : undefined;
+  // Batch read: the album list previously issued one request per card (N+1),
+  // which on albums.php meant dozens of round trips competing with the page's
+  // own assets. One request now returns every album's counters.
+  const batchParam = url.searchParams.get('albums');
+  if (request.method === 'GET' && batchParam) {
+    if (!env.ENGAGEMENT) return json({error:'Statistics unavailable'}, 503);
+    const codes = batchParam.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 200);
+    const entries = await Promise.all(codes.map(async (code) => {
+      const stub = env.ENGAGEMENT.get(env.ENGAGEMENT.idFromName(`album:${code}`));
+      const res = await stub.fetch('https://engagement.internal/state', {method:'POST', body:JSON.stringify({kind:'read', album:true})});
+      return [code, res.ok ? await res.json() : null];
+    }));
+    return json(Object.fromEntries(entries.filter(([, v]) => v)));
+  }
   let action = {kind:'read', album:url.searchParams.get('album') ?? ''};
   // G2's explicit target API coexists with the original site/album counter contract.
   const targetTypeParam = url.searchParams.get('target_type');
