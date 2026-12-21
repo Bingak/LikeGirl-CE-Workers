@@ -379,7 +379,8 @@
   var convertImage = imageAsWebp;
 
   function updatePreview(input, url, type, relatedField) {
-    var row = input.closest('.media-picker-shell') || input.closest('.field-row') || (relatedField && relatedField.closest('.field-row'));
+    var shell = input.closest('.media-picker-shell');
+    var row = (shell && shell.closest('.field-row')) || input.closest('.field-row') || (relatedField && relatedField.closest('.field-row'));
     if (!row) return;
     var preview = row.querySelector('.media-upload-preview');
     if (!preview) { preview = document.createElement('div'); preview.className = 'media-upload-preview'; row.appendChild(preview); }
@@ -428,32 +429,57 @@
     return reasons[reason] || '已改为上传原视频';
   }
 
+  function formatVideoDuration(seconds) {
+    var total = Math.max(0, Math.round(Number(seconds) || 0));
+    var h = Math.floor(total / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var s = total % 60;
+    var two = function (n) { return String(n).padStart(2, '0'); };
+    return (h ? two(h) + ':' : '') + two(m) + ':' + two(s);
+  }
+
   function extractVideoMetadata(file) {
     return new Promise(function (resolve) {
       var video = document.createElement('video');
       var objectUrl = URL.createObjectURL(file);
       var settled = false;
-      var timer = window.setTimeout(function () { finish(null); }, 15000);
+      var duration = 0;
+      var drawn = false;
+      var timer = window.setTimeout(function () { finish(duration ? { duration: duration, poster: null } : null); }, 15000);
       function finish(value) {
         if (settled) return;
         settled = true; window.clearTimeout(timer);
         video.removeAttribute('src'); video.load();
         URL.revokeObjectURL(objectUrl); video.remove(); resolve(value);
       }
-      video.preload = 'auto'; video.muted = true; video.playsInline = true;
-      video.onloadeddata = function () {
-        var duration = Number(video.duration);
-        if (!Number.isFinite(duration) || duration <= 0) { finish(null); return; }
+      function capture() {
+        if (settled || drawn || !duration || !video.videoWidth || !video.videoHeight) return;
+        drawn = true;
+        var maxSide = Math.max(video.videoWidth, video.videoHeight);
+        var scale = Math.min(1, 1280 / maxSide);
         var canvas = document.createElement('canvas');
-        canvas.width = Math.min(video.videoWidth || 640, 1280);
-        canvas.height = Math.min(video.videoHeight || 360, 1280);
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
         try {
           var context = canvas.getContext('2d');
           if (!context) { finish({ duration: duration, poster: null }); return; }
           context.drawImage(video, 0, 0, canvas.width, canvas.height);
-          canvas.toBlob(function (blob) { finish({ duration: duration, poster: blob }); }, 'image/jpeg', 0.82);
+          canvas.toBlob(function (blob) {
+            finish({ duration: duration, poster: blob && blob.size ? blob : null });
+          }, 'image/jpeg', 0.82);
         } catch (_) { finish({ duration: duration, poster: null }); }
+      }
+      video.preload = 'auto'; video.muted = true; video.playsInline = true;
+      video.onloadedmetadata = function () {
+        duration = Number(video.duration);
+        if (!Number.isFinite(duration) || duration <= 0) { finish(null); return; }
+        try {
+          // 避开开头黑场，取一个靠前但已有画面的时间点生成等比封面。
+          video.currentTime = Math.min(1, Math.max(0.01, duration * 0.1), duration * 0.5);
+        } catch (_) { if (video.readyState >= 2) capture(); }
       };
+      video.onseeked = capture;
+      video.onloadeddata = function () { if (video.currentTime > 0) capture(); };
       video.onerror = function () { finish(null); };
       video.src = objectUrl;
     });
@@ -496,27 +522,32 @@
         showStatus(detail + '：' + pct + '%', pct, false, 'upload');
       }
       var transport = window.LGMediaTransport;
+      var uploadPromise;
       if (transport && typeof transport.upload === 'function') {
-        return transport.upload(optimized, folder, { onProgress: reportUpload });
+        uploadPromise = transport.upload(optimized, folder, { onProgress: reportUpload });
+      } else {
+        var form = new FormData(); form.append('file', optimized, optimized.name); form.append('folder', folder);
+        uploadPromise = new Promise(function (resolve, reject) {
+          var xhr = new XMLHttpRequest();
+          xhr.open('POST', '/api/media/upload'); xhr.withCredentials = true;
+          xhr.upload.onprogress = function (event) {
+            if (!event.lengthComputable) { showStatus('正在上传' + verb + '…', 0, false, 'upload'); return; }
+            reportUpload(Math.round(event.loaded / event.total * 100));
+          };
+          xhr.onerror = function () { reject({ code: 'network', status: xhr.status || 0 }); };
+          xhr.onload = function () {
+            var data = {}; try { data = JSON.parse(xhr.responseText || '{}'); } catch (_) {}
+            if (xhr.status < 200 || xhr.status >= 300) return reject({ code: data.code || 'http', status: xhr.status || 0, upstreamStatus: data.status });
+            if (!data.data || !data.data.url) return reject({ code: 'invalid-response', status: xhr.status || 0 });
+            resolve(data.data);
+          };
+          xhr.send(form);
+        });
       }
-      var form = new FormData(); form.append('file', optimized, optimized.name); form.append('folder', folder);
-      return new Promise(function (resolve, reject) {
-        var xhr = new XMLHttpRequest();
-        xhr.open('POST', '/api/media/upload'); xhr.withCredentials = true;
-        xhr.upload.onprogress = function (event) {
-          if (!event.lengthComputable) { showStatus('正在上传' + verb + '…', 0, false, 'upload'); return; }
-          reportUpload(Math.round(event.loaded / event.total * 100));
-        };
-        xhr.onerror = function () { reject({ code: 'network', status: xhr.status || 0 }); };
-        xhr.onload = function () {
-          var data = {}; try { data = JSON.parse(xhr.responseText || '{}'); } catch (_) {}
-          if (xhr.status < 200 || xhr.status >= 300) return reject({ code: data.code || 'http', status: xhr.status || 0, upstreamStatus: data.status });
-          if (!data.data || !data.data.url) return reject({ code: 'invalid-response', status: xhr.status || 0 });
-          resolve(data.data);
-        };
-        xhr.send(form);
-      }).then(function (result) {
-        if (video) metadataPromise.then(function (meta) {
+      return uploadPromise.then(function (result) {
+        // 无论走 transport 还是 XHR，都在这里统一回填地址、元数据与预览。
+        var metaTask = video ? metadataPromise : Promise.resolve(null);
+        return metaTask.then(function (meta) {
           if (!meta) return;
           var path = input.classList.contains('media-picker') && input.closest('.field-row');
           if (!path) return;
@@ -532,21 +563,23 @@
             var target = field.querySelector('.field-input:not([type="file"])');
             if (!target) return;
             if (fieldPath.indexOf('"duration"') >= 0) {
-              target.value = String(Math.round(meta.duration)); target.dispatchEvent(new Event('input', { bubbles: true }));
+              target.value = formatVideoDuration(meta.duration); target.dispatchEvent(new Event('input', { bubbles: true }));
             }
           });
-          if (meta.poster) {
-            var posterFile = new File([meta.poster], 'video-cover.jpg', { type: 'image/jpeg' });
-            var transport = window.LGMediaTransport;
-            if (transport && typeof transport.upload === 'function') transport.upload(posterFile, folder, {}).then(function (cover) {
+          if (!meta.poster) return;
+          var posterFile = new File([meta.poster], 'video-cover.jpg', { type: 'image/jpeg' });
+          if (transport && typeof transport.upload === 'function') {
+            return transport.upload(posterFile, folder, {}).then(function (cover) {
               Array.prototype.forEach.call(fields, function (field) {
                 if ((field.dataset.path || '').indexOf('"thumbUrl"') < 0) return;
                 var target = field.querySelector('.field-input:not([type="file"])');
                 if (target) { target.value = cover.url; target.dispatchEvent(new Event('input', { bubbles: true })); }
               });
-            }).catch(function () {});
+            }).catch(function () {
+              showStatus('视频已上传，但封面保存失败，请重新上传封面。', 0, true, '');
+            });
           }
-        });
+        }).then(function () {
         if (replaceTarget && replaceTarget.dataset.visualEnhanced === 'true' && !replaceTarget.dispatchEvent(new CustomEvent('admin:insert-media', { cancelable: true, detail: result }))) {
           // The visual editor inserted the media into its current selection.
         } else if (replaceTarget && typeof replaceTarget.setRangeText === 'function') {
@@ -571,6 +604,7 @@
         }
         updatePreview(input, result.url, result.type || optimized.type || file.type, replaceTarget);
         showStatus('上传完成：' + result.name + '（' + folderFor(input, replaceTarget) + '）', 100, false, '');
+        });
       });
     }).catch(function (error) {
       showStatus(uploadErrorMessage(error && error.status, error && error.code, error && error.upstreamStatus), 0, true, '');
@@ -616,6 +650,22 @@
     var host = row.classList.contains('media-picker-shell') ? (row.closest('.field-row') || row) : row;
     if (host.querySelector('.media-upload-card')) return;
     host.appendChild(buildCard(input));
+    // 打开已有时间轴视频时也直接显示可播放预览；有独立封面时优先显示封面。
+    if (fieldKey === 'mediaUrl') {
+      var urlTarget = row.querySelector('.field-input:not([type="file"])');
+      if (urlTarget && urlTarget.value) {
+        var mediaPath = [];
+        try { mediaPath = JSON.parse(row.dataset.path || '[]'); } catch (_) {}
+        var coverPath = JSON.stringify(mediaPath.slice(0, -1).concat(['thumbUrl']));
+        var coverRow = null;
+        Array.prototype.forEach.call(document.querySelectorAll('.field-row'), function (candidate) {
+          if (candidate.dataset.path === coverPath) coverRow = candidate;
+        });
+        var coverTarget = coverRow && coverRow.querySelector('.field-input:not([type="file"])');
+        if (coverTarget && coverTarget.value) updatePreview(input, coverTarget.value, 'image/*', null);
+        else updatePreview(input, urlTarget.value, 'video/mp4', null);
+      }
+    }
   }
 
   function onChange(event) {

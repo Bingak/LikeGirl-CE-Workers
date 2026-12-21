@@ -400,6 +400,8 @@
         row.appendChild(timelineHidden);
         row.appendChild(timelineFallback);
       }
+      // 字段还在逐个创建，等本轮渲染完成后按实际类型设置视频字段的初始可见性。
+      window.setTimeout(function () { toggleTimelineVideoFields(timelineValue === 'video'); }, 0);
     } else if ((key === 'photo_date' || key === 'date' || key === 'siteStartTime') && (!value || (/^\d{4}-\d{2}-\d{2}$/.test(String(value)) && adminSearchDate.normalizeDateInput(String(value))))) {
       input = document.createElement('input');
       input.className = 'field-input';

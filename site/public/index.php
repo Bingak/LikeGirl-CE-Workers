@@ -110,6 +110,7 @@
 </script>
 <link rel="stylesheet" href="/Style/dplayer/DPlayer.min.css?wm=dd89348a&v=1.0.21">
 <link rel="stylesheet" href="/Style/css/video-modal.css?wm=dd89348a&v=1.0.21">
+<script src="/Style/dplayer/DPlayer.min.js?wm=dd89348a&v=1.0.21"></script>
 <script src="/Style/js/video-modal.js?wm=dd89348a&v=1.0.21"></script>
     
     <script src="/Style/js/geetest-helper.js?wm=dd89348a&v=1.0.21"></script>

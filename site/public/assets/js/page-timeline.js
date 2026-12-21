@@ -524,7 +524,7 @@
                             <div class="lgnewui-time-line-card-content">
                                 ${titleAndDesc}
                                 <div class="lgnewui-time-line-media-container video-player" role="button" tabindex="0" aria-label="播放视频：${Utils.escapeAttr(item.title || '时间轴视频')}" data-video-url="${videoMetaUrl}" data-video-cover="${videoMetaCover}" style="cursor:pointer; position:relative; overflow:hidden; border-radius:12px; height:256px;">
-                                    ${videoCoverUrl ? `<img src="${videoMetaCover}" loading="lazy" alt="${Utils.escapeAttr(item.title || '视频封面')}" style="width:100%; height:100%; object-fit:cover;">` : `<video src="${videoMetaUrl}" preload="metadata" muted playsinline style="width:100%; height:100%; object-fit:cover; pointer-events:none;"></video>`}
+                                    ${videoCoverUrl ? `<img src="${videoMetaCover}" loading="lazy" alt="${Utils.escapeAttr(item.title || '视频封面')}" onerror="this.onerror=null;this.src='/Style/img/video-cover-default.webp';" style="width:100%; height:100%; object-fit:cover;">` : `<video src="${videoMetaUrl}" preload="metadata" muted playsinline style="width:100%; height:100%; object-fit:cover; pointer-events:none;"></video>`}
                                     <div class="lgnewui-tl-video-play-icon"><i class="ph-fill ph-play"></i></div>
                                     ${vidMetaTags ? `<div class="lgnewui-tl-media-meta">${vidMetaTags}</div>` : ''}
                                 </div>

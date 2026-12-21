@@ -120,13 +120,16 @@ function ensureDPlayer() {
             modal.classList.add('active');
         });
 
-        // 初始化 DPlayer（面板不可见，不影响视觉）；播放器脚本按需加载
-        try {
-            await ensureDPlayer();
-        } catch (e) {
-            closeVideo();
-            alert('播放器加载失败，请检查网络后重试');
-            return;
+        // 播放器已同步预加载时直接在手势调用栈内创建，移动端才能自动播放。
+        if (!window.DPlayer) {
+            try {
+                await ensureDPlayer();
+            } catch (e) {
+                closeVideo();
+                alert('播放器加载失败，请检查网络后重试');
+                return;
+            }
+            if (!_isOpen) return;
         }
         dp = new DPlayer({
             autoplay: true,
