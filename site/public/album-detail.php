@@ -3160,7 +3160,7 @@
             <div class="middle Blurkg">
                 <div class="img-male">
                     <div class="avatarArea lgewui-head-avatar-boy">
-                        <img draggable="false" class="avatarFrame lazy" data-src= 'https://s1.locimg.com/2024/09/23/2694fbf0dcc97.gif' style='transform: scale(1.5);top: 0px;left: 0px;' >
+                        <img draggable="false" class="avatarFrame lazy" data-src= '/Style/img/avatar-frames/avatar-frame-boy.gif' style='transform: scale(1.5);top: 0px;left: 0px;' >
                         <img draggable="false" class="aiv_touxiang" data-src="/uploads/me_bing.jpg">
                                                 <div class="lgewui-head-avatar-mask">
                             <div class="lgewui-head-avatar-top lgewui-head-avatar-anim-item">
@@ -3202,7 +3202,7 @@
                 </div>
                                 <div class="img-female">
                     <div class="avatarArea lgewui-head-avatar-girl">
-                        <img draggable="false" class="avatarFrame lazy" data-src= 'https://s1.locimg.com/2024/09/23/5b0754ca4dd35.gif' style='transform: scale(1.5);top: 0px;left: 0px;' >
+                        <img draggable="false" class="avatarFrame lazy" data-src= '/Style/img/avatar-frames/avatar-frame-girl.gif' style='transform: scale(1.5);top: 0px;left: 0px;' >
                         <img draggable="false" class="aiv_touxiang" data-src="/uploads/me_yoren.jpg">
                                                 <div class="lgewui-head-avatar-mask">
                             <div class="lgewui-head-avatar-top lgewui-head-avatar-anim-item">
