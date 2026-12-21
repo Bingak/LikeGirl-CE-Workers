@@ -10,6 +10,11 @@ window.ImglistApp = (function() {
     let loading = false;
     let hasMore = true;
     let msnry = null;
+    // 每次 init/reload 递增：只有最新一次请求的响应才允许往 grid 里追加卡片。
+    // 之前 $(ready) 的自动 init、lg-pjax 的延迟 init、site-content 水合时的 reload
+    // 会同时发多个 page=1 的请求，每个响应都 append 一遍，同一个相册就出现两张一样的照片。
+    let requestSeq = 0;
+    let activeXhr = null;
     let grid, loadBtn, loadMoreWrap, loadDone, loadingEl, totalCountEl;
     let CODE = '';
     let ALBUM_NAME = '';
@@ -182,6 +187,7 @@ window.ImglistApp = (function() {
         if (loading || !hasMore) return;
         loading = true;
         page++;
+        const seq = requestSeq;
 
         const isFirstPage = page === 1;
         const loadStart = Date.now();
@@ -192,10 +198,11 @@ window.ImglistApp = (function() {
             setLoadingState(true);
         }
 
-        $.ajax({
+        const xhr = $.ajax({
             url: `${API}?code=${encodeURIComponent(CODE)}&page=${page}&per_page=20`,
             dataType: 'json',
             success(res) {
+                if (seq !== requestSeq) return;
                 if (res.code !== 200 || !res.data) {
                     loading = false;
                     if (loadingEl) loadingEl.style.display = 'none';
@@ -210,6 +217,10 @@ window.ImglistApp = (function() {
                 const bufferDelay = isFirstPage ? 0 : Math.max(0, 600 - elapsed);
 
                 setTimeout(() => {
+                    if (seq !== requestSeq) return;
+                    const targetGrid = document.getElementById('imglist-grid') || grid;
+                    if (!targetGrid) { loading = false; return; }
+                    grid = targetGrid;
                     if (isFirstPage && data.counts) {
                         const chipText = totalCountEl && totalCountEl.querySelector('.lgnew-new-photo-head-chip-text');
                         if (chipText) chipText.textContent = `共 ${data.counts.total} 项`;
@@ -222,7 +233,16 @@ window.ImglistApp = (function() {
 
                     const temp = document.createElement('div');
                     temp.innerHTML = data.photos.map(item => buildCard(item)).join('');
-                    const newItems = [...temp.children];
+                    // 兜底去重：编号相同的照片只保留一张，即使接口或旧数据里重复出现。
+                    const seen = new Set([...grid.querySelectorAll('.card')].map(c => c.getAttribute('data-original') || '').filter(Boolean));
+                    const newItems = [...temp.children].filter(el => {
+                        const card = el.querySelector('.card');
+                        const key = card ? (card.getAttribute('data-original') || '') : '';
+                        if (!key) return true;
+                        if (seen.has(key)) return false;
+                        seen.add(key);
+                        return true;
+                    });
                     newItems.forEach(el => grid.appendChild(el));
 
                     if (isFirstPage) {
@@ -301,11 +321,13 @@ window.ImglistApp = (function() {
                 }, bufferDelay);
             },
             error() {
+                if (seq !== requestSeq) return;
                 loading = false;
                 if (loadingEl) loadingEl.style.display = 'none';
                 setLoadingState(false);
             }
         });
+        activeXhr = xhr;
     }
 
     function handleGridClick(e) {
@@ -404,6 +426,7 @@ window.ImglistApp = (function() {
         loadingEl = document.getElementById('imglist-loading');
         totalCountEl = document.getElementById('imglist-total-count');
 
+        resetRequest();
         page = 0; loading = false; hasMore = true;
         if (msnry) { msnry.destroy(); msnry = null; }
         grid.innerHTML = '';
@@ -424,6 +447,7 @@ window.ImglistApp = (function() {
         if (!grid) return;
         CODE = grid.dataset.code || CODE;
         ALBUM_NAME = grid.dataset.albumName || ALBUM_NAME;
+        resetRequest();
         page = 0; loading = false; hasMore = true;
         if (msnry) { msnry.destroy(); msnry = null; }
         grid.innerHTML = '';
@@ -434,8 +458,18 @@ window.ImglistApp = (function() {
     }
 
     function destroy() {
+        resetRequest();
         if (msnry) { msnry.destroy(); msnry = null; }
         page = 0; loading = false; hasMore = true;
+    }
+
+    /** 作废在途请求：旧的 init/reload 响应即使晚到也不会再写入 grid。 */
+    function resetRequest() {
+        requestSeq += 1;
+        if (activeXhr && typeof activeXhr.abort === 'function') {
+            try { activeXhr.abort(); } catch (e) { /* ignore */ }
+        }
+        activeXhr = null;
     }
 
     return { init, destroy, relayout, reload };
