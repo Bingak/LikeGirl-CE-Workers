@@ -389,7 +389,9 @@
                 }
             }
             if (item.weather) {
-                const wIcon = item.weatherIcon || 'ph-cloud-sun';
+                // 后台存的是 phosphor 图标类（如 ph-sun）；旧数据或手写数据可能是裸名/数字码，统一兜底。
+                const rawWeatherIcon = String(item.weatherIcon || '').trim();
+                const wIcon = /^ph-[a-z0-9-]+$/.test(rawWeatherIcon) ? rawWeatherIcon : 'ph-cloud-sun';
                 metaItems.push(`<div class="lgnewui-time-line-meta-item"><i class="ph-fill ${wIcon}"></i><span>${item.weather}</span></div>`);
             }
             if (item.moodLabel) {

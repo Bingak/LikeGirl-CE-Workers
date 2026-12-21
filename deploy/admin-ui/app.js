@@ -22,7 +22,7 @@
     dialogues: {role:'male', type:'text', content:''},
     data: {id:1, settings:{}, dialogues:[]},
     about: {title:'', content:''},
-    timeline: {title:'', date:'', content:'', city:'', coords:[null, null], type:'text', mediaUrl:'', thumbUrl:'', duration:''},
+    timeline: {title:'', date:'', content:'', city:'', coords:[null, null], type:'text', mediaUrl:'', thumbUrl:'', duration:'', weather:'', weatherIcon:''},
     loveDays: {id:1, title:'', date:'', desc:'', note:'', annual:false, done:true, city:'', coords:[null, null]},
     articles: {id:1, title:'', author:'', bodyHtml:'', date:''}
   };
@@ -98,25 +98,62 @@
       }, function () { finish(null); }, { timeout: 8000, maximumAge: 600000 });
     });
   }
-  // 新建时间轴条目：发布时间默认此刻，天气按编辑者所在地补齐，编辑者不用手填。
-  function onCreateTimelineItem(next) {
-    next.date = adminSearchDate.localDateString(new Date());
-    if (!next.weather) {
-      editorCoords().then(function (point) {
-        if (!point) return null;
-        var query = 'slot=visitor&lat=' + point.lat + '&lng=' + point.lng + (point.city ? '&city=' + encodeURIComponent(point.city) : '');
-        return request('/services/weather.php?' + query, { headers: { Accept: 'application/json' } }).then(function (payload) {
-          var weather = payload && payload.data;
-          if (!weather || weather.temp == null) return;
-          next.weather = String(weather.desc || '天气') + ' ' + Math.round(Number(weather.temp)) + '°';
-          next.weatherIcon = weatherIconFor(weather.icon);
-          if (!next.city && weather.city) next.city = String(weather.city);
-          if (!Array.isArray(next.coords) || next.coords.every(function (v) { return v === null || v === undefined || v === ''; })) next.coords = [point.lng, point.lat];
-          setDirty(true);
-          if (state.active === 'timeline') renderSection('timeline');
-        });
-      }).catch(function () { /* 天气只是锦上添花，拿不到就不写，不阻塞新建 */ });
+  // 复用主页「访客天气」模块：同一个 /services/weather.php?mode=ip 接口。
+  // 有编辑者坐标时带 geo=1 精确到所在位置；拿不到坐标就退回接口按请求 IP 定位。
+  function visitorWeatherRequest(point) {
+    var query = 'mode=ip&_rt=' + Date.now();
+    if (point && Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lng))) {
+      query += '&geo=1&lat=' + encodeURIComponent(point.lat) + '&lng=' + encodeURIComponent(point.lng) + '&city=' + encodeURIComponent(point.city || '当前位置');
     }
+    return request('/services/weather.php?' + query, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+  }
+  function fetchEditorWeather() {
+    return editorCoords().catch(function () { return null; }).then(function (point) {
+      return visitorWeatherRequest(point).then(function (payload) { return { payload: payload, point: point }; });
+    });
+  }
+  function applyWeatherToItem(item, weather) {
+    if (!weather || weather.temp === null || weather.temp === undefined || weather.temp === '') return false;
+    var temp = Number(weather.temp);
+    item.weather = String(weather.desc || '天气') + ' ' + (Number.isFinite(temp) ? Math.round(temp) : weather.temp) + '°';
+    item.weatherIcon = weatherIconFor(weather.icon);
+    if (!item.city && weather.city) item.city = String(weather.city);
+    return true;
+  }
+  // 自动取得的值同步写回隐藏表单字段（同时经 input 事件落到 state.content）。
+  function syncHiddenFieldValue(path, value) {
+    var wanted = JSON.stringify(path);
+    var matched = false;
+    Array.prototype.forEach.call(document.querySelectorAll('.field-row'), function (node) {
+      if (node.dataset.path !== wanted) return;
+      var input = node.querySelector('.field-input');
+      if (!input) return;
+      matched = true;
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    if (!matched) setDirty(true);
+  }
+  // 新建时间轴条目：发布时间默认此刻，天气与图标按编辑者位置自动获取，编辑者不用手填。
+  function onCreateTimelineItem(next, key, items) {
+    // 发布时间自动写入「当前北京时间（精确到分钟）」，时间轴卡片据此显示时钟与相对时间。
+    next.date = formatChinaTime(new Date());
+    next.weather = '';
+    next.weatherIcon = '';
+    fetchEditorWeather().then(function (result) {
+      var payload = result && result.payload;
+      var point = result && result.point;
+      var weather = payload && payload.data;
+      if (!applyWeatherToItem(next, weather)) return;
+      if (point && (!Array.isArray(next.coords) || next.coords.every(function (v) { return v === null || v === undefined || v === ''; }))) next.coords = [point.lng, point.lat];
+      var index = Array.isArray(items) ? items.indexOf(next) : -1;
+      if (index < 0) return;
+      var base = ['timeline', index];
+      syncHiddenFieldValue(base.concat(['weather']), next.weather);
+      syncHiddenFieldValue(base.concat(['weatherIcon']), next.weatherIcon);
+      if (next.city) syncHiddenFieldValue(base.concat(['city']), next.city);
+      setDirty(true);
+    }).catch(function () { /* 天气只是锦上添花，拿不到就不写，不阻塞新建 */ });
   }
   var accountNames = { bing: 'LonelyBing', yoren: 'LonelyYoren' };
   // 内容作者的展示名：相册/文章默认写 Bing、Yoren（accountNames 是账号显示名，仅用于登录身份）。
@@ -729,6 +766,9 @@
   // album_code 例外：它决定照片归属哪个相册，用下拉框选择而不是输入编号。
   var AUTO_FIELDS = { id: 1, code: 1, img_code: 1, parent_id: 1, timestamp: 1 };
   function isAutoField(key, path) {
+    // 时间轴的发布时间、天气与天气图标全部由后台自动获取（当前时间 + 访客天气模块），
+    // 不在后台表单里展示，也不给任何填写提示。
+    if (path.length >= 2 && path[0] === 'timeline' && (key === 'date' || key === 'weather' || key === 'weatherIcon')) return true;
     if (!Object.prototype.hasOwnProperty.call(AUTO_FIELDS, key)) return false;
     if (path.length < 2) return false;
     var root = path[0];

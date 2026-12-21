@@ -64,9 +64,21 @@
     return Math.min(MAX_QUALITY, Math.max(MIN_QUALITY, value));
   }
 
-  function videoBitrate(quality) {
+  // 目标码率跟随源视频的分辨率与帧率：每像素每帧的位数随「压缩率」线性变化
+  // （0.45 → 0.06 bpp，0.70 → 0.14 bpp，0.95 → 0.22 bpp）。
+  // 以前用固定的 0.45–3 Mbps，1080p 只有约 1.7 Mbps、4K 更惨，画面必然发糊。
+  // 1080p30@70% ≈ 8.7 Mbps、720p30@70% ≈ 3.9 Mbps；4K 封顶 24 Mbps；
+  // 源文件平均码率若本来就不高于目标码率，直接在 compressVideo 里保留原文件。
+  function videoBitrate(quality, info) {
     var normalized = normalizeQuality(quality);
-    return Math.round(450000 + ((normalized - 0.45) / 0.5) * 2550000);
+    info = info || {};
+    var width = Number(info.width) > 0 ? Number(info.width) : 1920;
+    var height = Number(info.height) > 0 ? Number(info.height) : 1080;
+    var fps = Number(info.fps) > 0 ? Math.min(60, Math.max(15, Number(info.fps))) : 30;
+    var bitsPerPixel = 0.06 + ((normalized - 0.45) / 0.5) * 0.16;
+    var bits = width * height * fps * bitsPerPixel;
+    bits = Math.min(24000000, Math.max(900000, bits));
+    return Math.round(bits);
   }
 
   function compressionResult(file, compressed, reason, inputBytes, mimeType) {
@@ -277,6 +289,18 @@
         cleanup();
         return compressionResult(file, false, 'duration-limit');
       }
+      // 目标码率按源视频真实分辨率推导；源片平均码率若已低于目标，说明原片本就很省，
+      // 再编码只会掉画质，直接上传原文件。
+      var sourceBitsPerSecond = (file.size * 8) / duration;
+      var targetBitsPerSecond = videoBitrate(quality, {
+        width: video.videoWidth,
+        height: video.videoHeight,
+        fps: 30
+      });
+      if (sourceBitsPerSecond > 0 && targetBitsPerSecond >= sourceBitsPerSecond) {
+        cleanup();
+        return compressionResult(file, false, 'already-efficient');
+      }
       var capture = video.captureStream ? video.captureStream() : null;
       if (!capture || !capture.getVideoTracks().length) {
         cleanup();
@@ -309,8 +333,8 @@
       try {
         recorder = new mediaRecorder(stream, {
           mimeType: mimeType,
-          videoBitsPerSecond: videoBitrate(quality),
-          audioBitsPerSecond: 96000
+          videoBitsPerSecond: targetBitsPerSecond,
+          audioBitsPerSecond: 128000
         });
       } catch (_) {
         cleanup();
@@ -571,6 +595,7 @@
       'decode-failed': '浏览器无法解码该视频，已改为上传原视频',
       'encode-failed': '本地转码失败，已改为上传原视频',
       'not-smaller': '压缩后体积没有变小，已改为上传原视频',
+      'already-efficient': '原视频码率已经很省，直接上传原文件',
       timeout: '本地转码超时，已改为上传原视频'
     };
     return reasons[reason] || '已改为上传原视频';
@@ -795,7 +820,7 @@
     qualityRow.appendChild(label); qualityRow.appendChild(output); card.appendChild(qualityRow);
 
     var note = document.createElement('span'); note.className = 'media-folder-hint';
-    note.textContent = '默认 70%，数值越小文件越小，数值越大画质越好。图片统一转为 WebP（浏览器不支持时回退 JPG），动图与 SVG 保留原文件；视频在浏览器内重新编码为 MP4（浏览器不支持时回退 WebM）。';
+    note.textContent = '默认 70%，数值越小文件越小，数值越大画质越好。图片统一转为 WebP（浏览器不支持时回退 JPG），动图与 SVG 保留原文件；视频在浏览器内重新编码为 MP4（浏览器不支持时回退 WebM），码率按分辨率与帧率自适应。';
     card.appendChild(note);
     return card;
   }
