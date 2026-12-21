@@ -20,5 +20,21 @@
       36.636434
     ],
     "type": "image"
+  },
+  {
+    "title": "12313",
+    "date": "2026-12-21",
+    "content": "123123",
+    "city": "北京市",
+    "coords": [
+      116.410131,
+      39.913779
+    ],
+    "type": "video",
+    "mediaUrl": "https://img.lonelybing.top/file/Love/QingDan/1797864958914_9238ae20b5bf.mp4",
+    "thumbUrl": "https://img.lonelybing.top/file/Love/QingDan/1797864961969_ba3f6bfbcd96.jpg",
+    "duration": "00:17",
+    "weather": "多云 -1°",
+    "weatherIcon": "ph-cloud-sun"
   }
 ]
