@@ -213,11 +213,10 @@
     display: block;
 }
 
-/* JS 注入的图片（.lg-photo / .lg-author__avatar）：与其他页面懒加载一致的模糊渐显。
-   用一次性 keyframes 动画代替常驻的 filter / will-change：
-   - 之前常驻 filter: blur(35px) + will-change + translateZ(0)，相册页 27 张图会一直占 27 个
-     合成层，且滚动中批量渐显时每帧都要对几十张大图做高斯模糊插值，这就是快速滑动的掉帧来源；
-   - 动画结束后元素回到「无滤镜、不提升合成层」的普通状态，渐显效果保留但不再拖慢滚动。 */
+/* JS 注入的图片（.lg-photo / .lg-author__avatar）：与其他页面一致的淡入渐显。
+   只对合成器友好的 opacity 做动画，不再对几十张全尺寸照片逐帧计算 filter: blur()。
+   模糊滤镜需要在主线程/栅格线程重新绘制每个图层；滚动时批量触发会抢占帧预算，
+   看起来就像画面割裂、卡片只渲染了一半。单纯淡入不需要任何重绘。 */
 .lg-photo,
 .lg-author__avatar {
     opacity: 0;
@@ -227,12 +226,12 @@
 .lg-photo.loaded,
 .lg-author__avatar.loaded {
     opacity: 1;
-    animation: lgPhotoReveal .8s ease-in-out;
+    animation: lgPhotoReveal .6s ease-out;
 }
 
 @keyframes lgPhotoReveal {
-    from { opacity: 0; filter: blur(35px); }
-    to   { opacity: 1; filter: blur(0); }
+    from { opacity: 0; }
+    to   { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -852,4 +851,26 @@
     font-family: 'Space Mono', monospace;
     font-size: 12px;
     letter-spacing: -0.5px;
+}
+
+/* ============================================================
+ * 滚动渲染性能：常驻装饰动画改为静态绘制
+ * 这些元素位于每个页面的公共头部/首屏。无限 transform / box-shadow
+ * 动画会让浏览器在滚动时持续重绘大面积图层（尤其 SVG <use> 与脉冲阴影）。
+ * 保留原有造型与布局，只停止后台常驻动画，避免滚动掉帧和撕裂感。
+ * ============================================================ */
+.stuck-logo__heart,
+.lgnewui-right-heart,
+.bg-img .middle .love-icon img {
+    animation: none !important;
+}
+
+.lgnewui-right-heart {
+    will-change: auto !important;
+}
+
+.waves .parallax > use,
+.wrap .waves .parallax > use {
+    animation: none !important;
+    will-change: auto !important;
 }

@@ -60,7 +60,7 @@
         },
 
         /** 视频封面默认图（历史脏数据里 thumbUrl 可能是视频地址）。 */
-        DEFAULT_VIDEO_COVER: '/Style/img/video-cover-default.webp',
+        DEFAULT_VIDEO_COVER: '/Style/img/video-poster-fallback.webp',
 
         /**
          * 判断一个地址是否是可播放的视频文件（用于识别被误当封面的脏数据）。
@@ -550,8 +550,9 @@
                     </div>`;
 
                 case 'video':
-                    // 封面兜底：thumbUrl 为空或是 .mp4/.webm 之类历史脏数据时，绝不塞进 <img src>，
-                    // 一律换成默认封面图；默认封面也加载失败时才露出 <video preload="metadata"> 取首帧。
+                    // 有真实封面就直接用；没有时先显示无文字的柔和兜底图，随后由
+                    // _hydrateVideoCovers 从视频本身截取真实首帧替换（并回填给播放器）。
+                    const hasVideoCover = !!String(item.thumbUrl == null ? '' : item.thumbUrl).trim() && !Utils.isVideoFileUrl(item.thumbUrl);
                     const videoCoverUrl = Utils.resolveVideoCover(item.thumbUrl);
                     const videoMetaUrl = Utils.escapeAttr(item.mediaUrl);
                     const videoMetaCover = Utils.escapeAttr(videoCoverUrl);
@@ -567,7 +568,7 @@
                             ${header}
                             <div class="lgnewui-time-line-card-content">
                                 ${titleAndDesc}
-                                <div class="lgnewui-time-line-media-container video-player" role="button" tabindex="0" aria-label="播放视频：${Utils.escapeAttr(item.title || '时间轴视频')}" data-video-url="${videoMetaUrl}" data-video-cover="${videoMetaCover}" style="cursor:pointer; position:relative; overflow:hidden; border-radius:12px; height:256px;">
+                                <div class="lgnewui-time-line-media-container video-player" role="button" tabindex="0" aria-label="播放视频：${Utils.escapeAttr(item.title || '时间轴视频')}" data-video-url="${videoMetaUrl}" data-video-cover="${videoMetaCover}" data-video-cover-missing="${hasVideoCover ? '0' : '1'}" style="cursor:pointer; position:relative; overflow:hidden; border-radius:12px; height:256px;">
                                     <img src="${videoMetaCover}" loading="lazy" alt="${Utils.escapeAttr(item.title || '视频封面')}" onerror="this.onerror=null;var v=this.parentNode.querySelector('video');if(v){this.style.display='none';v.style.opacity='1';}" style="width:100%; height:100%; object-fit:cover;">
                                     ${videoFallbackHtml}
                                     <div class="lgnewui-tl-video-play-icon"><i class="ph-fill ph-play"></i></div>
@@ -1314,6 +1315,7 @@
             // 和 LazyLoadManager 负责，时间轴的头像是本文件直接拼的裸 <img>，
             // 没有任何监听，于是永远停在 opacity:0（图其实已经加载成功）。
             this._revealAvatars(container);
+            this._hydrateVideoCovers(container);
 
             // 初始化音频播放器
             AudioManager.initAll();
@@ -1349,6 +1351,73 @@
                     img.addEventListener('error', reveal, { once: true });
                 }
             });
+        },
+
+        /**
+         * 视频没有单独封面时，用浏览器直接解码视频生成首帧（不依赖 ffmpeg）。
+         * 只在 data-video-cover-missing="1" 的容器上执行，成功后同时更新
+         * data-video-cover，点击播放时 DPlayer 也能直接用它做 poster。
+         * 任意一步失败都静默保留柔和兜底图，不影响视频播放。
+         */
+        async _hydrateVideoCovers(container) {
+            const hosts = container.querySelectorAll('.video-player[data-video-cover-missing="1"]');
+            for (const host of hosts) {
+                const url = host.getAttribute('data-video-url');
+                const img = host.querySelector('img');
+                if (!url || !img) continue;
+                let objectUrl = '';
+                const probe = document.createElement('video');
+                try {
+                    const response = await fetch(url, { mode: 'cors', credentials: 'omit' });
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    const blob = await response.blob();
+                    if (!blob.size) throw new Error('empty video');
+                    objectUrl = URL.createObjectURL(blob);
+                    probe.muted = true;
+                    probe.playsInline = true;
+                    probe.preload = 'auto';
+                    const ready = new Promise((resolve, reject) => {
+                        probe.addEventListener('loadeddata', resolve, { once: true });
+                        probe.addEventListener('error', () => reject(new Error('video decode failed')), { once: true });
+                        probe.src = objectUrl;
+                    });
+                    await ready;
+                    if (!probe.videoWidth || !probe.videoHeight) throw new Error('empty frame');
+                    const duration = Number(probe.duration);
+                    const target = (isFinite(duration) && duration > 0)
+                        ? Math.min(1.2, Math.max(0.01, duration * 0.1), duration * 0.5)
+                        : 0.1;
+                    await new Promise(resolve => {
+                        let finished = false;
+                        const finish = () => { if (finished) return; finished = true; clearTimeout(timer); resolve(); };
+                        const timer = setTimeout(finish, 2500);
+                        probe.addEventListener('seeked', finish, { once: true });
+                        try { probe.currentTime = target; } catch (e) { finish(); }
+                    });
+                    if (!probe.videoWidth || !probe.videoHeight) throw new Error('empty frame');
+                    const maxSide = Math.max(probe.videoWidth, probe.videoHeight);
+                    const scale = Math.min(1, 1280 / maxSide);
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.max(1, Math.round(probe.videoWidth * scale));
+                    canvas.height = Math.max(1, Math.round(probe.videoHeight * scale));
+                    const context = canvas.getContext('2d');
+                    if (!context) throw new Error('no canvas');
+                    context.drawImage(probe, 0, 0, canvas.width, canvas.height);
+                    const frame = canvas.toDataURL('image/jpeg', 0.82);
+                    if (!frame || frame.length < 128) throw new Error('empty poster');
+                    if (host.isConnected && img.isConnected) {
+                        img.src = frame;
+                        img.style.display = '';
+                        host.setAttribute('data-video-cover', frame);
+                        host.dataset.videoCoverMissing = '0';
+                    }
+                } catch (error) {
+                    // 保留无文字的柔和兜底图；不要在用户页面抛错。
+                } finally {
+                    try { probe.pause(); probe.removeAttribute('src'); probe.load(); } catch (e) {}
+                    if (objectUrl) URL.revokeObjectURL(objectUrl);
+                }
+            }
         }
     };
 

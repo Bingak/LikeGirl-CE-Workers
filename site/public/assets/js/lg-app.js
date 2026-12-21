@@ -928,6 +928,7 @@
     // ============================================
     const AOSManager = {
         _initialized: false,
+        _deferred: false,
         _config: null,
 
         /**
@@ -953,6 +954,14 @@
                 return;
             }
 
+            // 相册等由 JS 渲染的页面没有 data-aos 节点。AOS 即使找不到节点，
+            // 仍会挂上 scroll / resize / MutationObserver 监听并持续做节流计算。
+            // 有需要时再初始化；后续 PJAX 出现 data-aos 时由 refresh() 自动补上。
+            if (!document.querySelector('[data-aos]')) {
+                this._deferred = true;
+                return;
+            }
+
             // 初始化 AOS
             AOS.init({
                 duration: this._config.duration || 800,
@@ -964,6 +973,7 @@
             });
 
             this._initialized = true;
+            this._deferred = false;
             window.aosInitialized = true;
         },
 
@@ -971,7 +981,15 @@
          * 刷新 AOS（用于 PJAX 后）
          */
         refresh() {
-            if (typeof AOS !== 'undefined' && this._initialized) {
+            if (typeof AOS === 'undefined') return;
+            if (!this._initialized) {
+                if (this._deferred && document.querySelector('[data-aos]')) {
+                    this._deferred = false;
+                    this.init(this._config);
+                }
+                return;
+            }
+            if (this._initialized) {
                 AOS.refresh();
             }
         },

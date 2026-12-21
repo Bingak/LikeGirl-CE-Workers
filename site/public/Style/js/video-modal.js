@@ -19,6 +19,8 @@
     var _fallbackTimer = null;
     var _loadingStartTime = 0;
     var _minLoadingMs = 700;  // loading 最少显示时长
+    var _speeds = [1, 1.25, 1.5, 2, 0.75];
+    var _speedIndex = 0;
 
     function createModal() {
         if (document.getElementById('videoModal')) return;
@@ -36,6 +38,10 @@
                             '<path d="M18 6L6 18M6 6l12 12"/>' +
                         '</svg>' +
                     '</button>' +
+                    '<div class="video-modal-tools">' +
+                        '<button type="button" class="video-modal-tool video-modal-speed" title="切换倍速（S）" aria-label="播放速度">1×</button>' +
+                        '<button type="button" class="video-modal-tool video-modal-pip" title="画中画（悬浮小窗）" aria-label="画中画" hidden>画中画</button>' +
+                    '</div>' +
                     '<div class="video-modal-player">' +
                         '<div id="dplayer"></div>' +
                     '</div>' +
@@ -86,6 +92,94 @@ function ensureDPlayer() {
     }
     return _dplayerPromise;
 }
+
+    /* ------------------------------------------------------------------
+     * 播放体验增强：倍速 / 悬浮小窗 / 全屏 / 键盘快捷键
+     * 只调用 DPlayer 1.27 的公开方法，不碰进度条内部状态（交给 installSeekFix）。
+     * ------------------------------------------------------------------ */
+    function installPlayerTools(player) {
+        _speedIndex = 0;
+        var speedBtn = modal && modal.querySelector('.video-modal-speed');
+        if (speedBtn) {
+            speedBtn.textContent = '1×';
+            speedBtn.classList.remove('is-active');
+        }
+        var pipBtn = modal && modal.querySelector('.video-modal-pip');
+        if (pipBtn) {
+            var pipReady = !!(document.pictureInPictureEnabled && player && player.video && typeof player.video.requestPictureInPicture === 'function');
+            pipBtn.hidden = !pipReady;
+            pipBtn.textContent = '画中画';
+            pipBtn.classList.remove('is-active');
+        }
+    }
+
+    function cycleSpeed() {
+        if (!dp || !dp.video) return;
+        _speedIndex = (_speedIndex + 1) % _speeds.length;
+        var rate = _speeds[_speedIndex];
+        try {
+            if (typeof dp.speed === 'function') dp.speed(rate);
+            else dp.video.playbackRate = rate;
+        } catch (e) {
+            try { dp.video.playbackRate = rate; } catch (_) {}
+        }
+        var btn = modal && modal.querySelector('.video-modal-speed');
+        if (btn) {
+            btn.textContent = rate + '×';
+            btn.classList.toggle('is-active', rate !== 1);
+        }
+    }
+
+    function togglePictureInPicture() {
+        if (!dp || !dp.video) return;
+        try {
+            if (document.pictureInPictureElement) {
+                var exit = document.exitPictureInPicture();
+                if (exit && exit.catch) exit.catch(function() {});
+                return;
+            }
+            if (document.pictureInPictureEnabled && typeof dp.video.requestPictureInPicture === 'function') {
+                var enter = dp.video.requestPictureInPicture();
+                if (enter && enter.catch) enter.catch(function() {});
+            }
+        } catch (e) {}
+    }
+
+    function syncPipButton() {
+        var btn = modal && modal.querySelector('.video-modal-pip');
+        if (!btn) return;
+        var active = !!(dp && dp.video && document.pictureInPictureElement === dp.video);
+        btn.textContent = active ? '退出小窗' : '画中画';
+        btn.classList.toggle('is-active', active);
+    }
+
+    function togglePlayerFullscreen() {
+        if (!dp) return;
+        try {
+            if (dp.fullScreen && typeof dp.fullScreen.request === 'function') {
+                if (typeof dp.fullScreen.isFullScreen === 'function' && dp.fullScreen.isFullScreen('browser')) dp.fullScreen.cancel('browser');
+                else dp.fullScreen.request('browser');
+                return;
+            }
+        } catch (e) {}
+        try {
+            if (document.fullscreenElement) document.exitFullscreen();
+            else if (modalContent && modalContent.requestFullscreen) modalContent.requestFullscreen();
+        } catch (e) {}
+    }
+
+    function seekBy(delta) {
+        if (!dp || !dp.video) return;
+        var v = dp.video;
+        var total = Number(v.duration);
+        var next = v.currentTime + delta;
+        if (isFinite(total) && total > 0) next = Math.min(total - 0.05, next);
+        next = Math.max(0, next);
+        try {
+            if (typeof dp.seek === 'function') dp.seek(next);
+            else v.currentTime = next;
+        } catch (e) {}
+    }
 
     /* ------------------------------------------------------------------
      * 进度条接管
@@ -269,6 +363,7 @@ function ensureDPlayer() {
         });
 
         installSeekFix(dp);
+        installPlayerTools(dp);
 
         // 步骤 2：元数据就绪 → 确定方向 → 动态比例 → 面板弹入
         dp.on('loadedmetadata', function() {
@@ -328,11 +423,61 @@ function ensureDPlayer() {
             }
             if (e.target.closest('.video-modal-close')) closeVideo();
             if (e.target.classList.contains('video-modal')) closeVideo();
+            if (e.target.closest('.video-modal-speed')) {
+                cycleSpeed();
+                if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+                return;
+            }
+            if (e.target.closest('.video-modal-pip')) {
+                togglePictureInPicture();
+                if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+                return;
+            }
         });
 
         document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape' && _isOpen) closeVideo();
+            if (e.key === 'Escape' && _isOpen) { closeVideo(); return; }
+            if (!_isOpen || _isClosing || !dp || !dp.video) return;
+            if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+            var target = e.target;
+            var tag = target && target.tagName ? target.tagName.toLowerCase() : '';
+            if (tag === 'input' || tag === 'textarea' || (target && target.isContentEditable)) return;
+            var v = dp.video;
+            var key = e.key;
+            if (e.code === 'Space' || key === ' ') {
+                e.preventDefault();
+                try {
+                    if (v.paused) {
+                        var playing = typeof dp.play === 'function' ? dp.play() : v.play();
+                        if (playing && playing.catch) playing.catch(function() {});
+                    } else dp.pause();
+                } catch (err) {}
+            } else if (key === 'ArrowRight') {
+                e.preventDefault(); seekBy(5);
+            } else if (key === 'ArrowLeft') {
+                e.preventDefault(); seekBy(-5);
+            } else if (key === 'ArrowUp') {
+                e.preventDefault(); v.muted = false; v.volume = Math.min(1, Math.round((v.volume + 0.1) * 100) / 100);
+            } else if (key === 'ArrowDown') {
+                e.preventDefault(); v.volume = Math.max(0, Math.round((v.volume - 0.1) * 100) / 100);
+            } else if (key === 'm' || key === 'M') {
+                v.muted = !v.muted;
+            } else if (key === 'f' || key === 'F') {
+                e.preventDefault(); togglePlayerFullscreen();
+            } else if (key === 's' || key === 'S') {
+                e.preventDefault(); cycleSpeed();
+            }
         });
+
+        document.addEventListener('dblclick', function(e) {
+            if (!_isOpen || _isClosing || !dp) return;
+            if (e.target && e.target.tagName && e.target.tagName.toLowerCase() === 'video') {
+                e.preventDefault();
+                togglePlayerFullscreen();
+            }
+        });
+        document.addEventListener('enterpictureinpicture', syncPipButton);
+        document.addEventListener('leavepictureinpicture', syncPipButton);
     }
 
     window.VideoModal = { open: openVideo, close: closeVideo, init: init };

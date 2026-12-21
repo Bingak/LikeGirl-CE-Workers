@@ -131,6 +131,60 @@
     transform: rotate(90deg);
 }
 
+/* ── 播放器顶部小工具：倍速 / 画中画 ── */
+.video-modal-tools {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+}
+
+.video-modal-tool {
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid rgb(255 255 255 / 14%);
+    border-radius: 999px;
+    background: rgb(0 0 0 / 38%);
+    -webkit-backdrop-filter: blur(12px) saturate(180%);
+    backdrop-filter: blur(12px) saturate(180%);
+    color: rgb(255 255 255 / 88%);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: .02em;
+    cursor: pointer;
+    transition: background .18s, color .18s, border-color .18s, transform .18s;
+}
+
+.video-modal-tool:hover {
+    background: rgb(0 0 0 / 58%);
+    color: #fff;
+    transform: translateY(-1px);
+}
+
+.video-modal-tool:active {
+    transform: scale(.96);
+}
+
+.video-modal-tool:focus-visible {
+    outline: 2px solid #a9b9ff;
+    outline-offset: 2px;
+}
+
+.video-modal-tool.is-active {
+    background: rgb(110 139 255 / 78%);
+    border-color: rgb(255 255 255 / 30%);
+    color: #fff;
+}
+
+.video-modal-tool[hidden] {
+    display: none;
+}
+
 /* ── 播放器填满占位区 ── */
 .video-modal-player {
     position: absolute;

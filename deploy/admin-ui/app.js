@@ -2177,7 +2177,13 @@
     normalizeContentForSave(state.content);
     archivePreviousStatus();
     setPending(true); showMessage($('editorMessage'), '', '');
-    request('/api/admin/content', { method: 'PUT', body: JSON.stringify({ content: state.content, sha: state.sha }) })
+    var prepareVideos = (window.LGMediaCompression && typeof window.LGMediaCompression.enrichTimelineVideos === 'function')
+      ? window.LGMediaCompression.enrichTimelineVideos(state.content)
+      : Promise.resolve(0);
+    showMessage($('editorMessage'), '正在自动获取视频封面与时长…', '');
+    prepareVideos.catch(function () { return 0; }).then(function () {
+      return request('/api/admin/content', { method: 'PUT', body: JSON.stringify({ content: state.content, sha: state.sha }) });
+    })
       .then(function (data) {
         if (data.content && typeof data.content === 'object') state.content = data.content;
         state.sha = data.sha || state.sha;

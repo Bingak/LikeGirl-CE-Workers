@@ -38,21 +38,24 @@
          * 初始化礼花效果
          */
         init() {
-            if (this._initialized || typeof confetti === 'undefined') return;
+            // 只登记能力；canvas、Worker 与形状路径在用户第一次点击庆祝时才创建。
+            // 以前页面一加载就初始化，并在 800ms 后自动放礼花，滚动时 Worker 仍在逐帧跑。
+            this._initialized = true;
+        },
 
-            // 创建专用 canvas
+        _ensureInstance() {
+            if (this._confettiInstance) return true;
+            if (typeof confetti === 'undefined') return false;
+
             this._canvas = document.createElement('canvas');
             this._canvas.id = 'confetti-canvas';
             this._canvas.style.cssText = 'position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;z-index:999999!important;pointer-events:none!important;';
             document.body.appendChild(this._canvas);
 
-            // 创建 confetti 实例
             this._confettiInstance = confetti.create(this._canvas, {
                 resize: true,
                 useWorker: true
             });
-
-            // 创建形状
             this._shapes = {
                 heart: confetti.shapeFromPath({ path: this.PATHS.HEART }),
                 flower: confetti.shapeFromPath({ path: this.PATHS.FLOWER }),
@@ -60,20 +63,19 @@
                 sparkle: confetti.shapeFromPath({ path: this.PATHS.SPARKLE }),
                 circle: confetti.shapeFromPath({ path: this.PATHS.CIRCLE })
             };
-
-            this._initialized = true;
-
-            // 暴露全局方法（兼容旧代码）
             window.myConfetti = this._confettiInstance;
-            window.loveWingEffect = () => this.loveWingEffect();
+            window.loveWingEffect = () => this.loveWingEffect(true);
             window.heartBurstEffect = (el) => this.heartBurstEffect(el);
+            return true;
         },
 
         /**
          * 如影随形效果 - 页面加载时使用
          */
-        loveWingEffect() {
-            if (!this._confettiInstance || !this._shapes) return;
+        loveWingEffect(fromUser) {
+            // 页面里的延迟自动调用不传参数：滚动期间不再自动播放礼花抢占主线程与合成帧。
+            // 点击情侣头像/爱心时显式传 true，仍然保留原来的庆祝效果。
+            if (fromUser !== true || !this._ensureInstance()) return;
 
             const wing = {
                 particleCount: 80,
@@ -93,7 +95,7 @@
          * @param {Element} element
          */
         heartBurstEffect(element) {
-            if (!this._confettiInstance || !this._shapes || !element) return;
+            if (!element || !this._ensureInstance()) return;
 
             const rect = element.getBoundingClientRect();
             const x = (rect.left + rect.width / 2) / window.innerWidth;
@@ -364,7 +366,7 @@
                 }, 600);
 
                 // 触发两侧飞入礼花效果（如影随形）
-                ConfettiEffect.loveWingEffect();
+                ConfettiEffect.loveWingEffect(true);
             });
         },
 
@@ -948,6 +950,7 @@
         _$scrollTopBtn: null,
         _initialized: false,
         _scrollTicking: false,
+        _visible: null,
 
         init() {
             this._$scrollTopBtn = $('#scrollTopBtn');
@@ -955,16 +958,18 @@
             if (this._$scrollTopBtn.length === 0) return;
 
             this._$scrollTopBtn.removeClass('lgnewui-fab-visible');
+            this._visible = false;
 
             // 滚动显示/隐藏 - 使用 RAF 节流
             $(window).off('scroll.lgScrollBtn').on('scroll.lgScrollBtn', () => {
                 if (this._scrollTicking) return;
-                this._scrollTicking = true;
+                    this._scrollTicking = true;
                 requestAnimationFrame(() => {
-                    if (window.scrollY > 1000) {
-                        this._$scrollTopBtn.addClass('lgnewui-fab-visible');
-                    } else {
-                        this._$scrollTopBtn.removeClass('lgnewui-fab-visible');
+                    const visible = window.scrollY > 1000;
+                    // 只在状态翻转时改 DOM，避免每个滚动帧都触发类名失效与重绘。
+                    if (visible !== this._visible) {
+                        this._visible = visible;
+                        this._$scrollTopBtn.toggleClass('lgnewui-fab-visible', visible);
                     }
                     this._scrollTicking = false;
                 });
@@ -982,6 +987,7 @@
             $(window).off('scroll.lgScrollBtn');
             if (this._$scrollTopBtn) this._$scrollTopBtn.off('click.lgScrollBtn');
             this._initialized = false;
+            this._visible = null;
         }
     };
 

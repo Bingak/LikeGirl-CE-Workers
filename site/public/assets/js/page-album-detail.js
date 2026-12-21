@@ -42,7 +42,7 @@ window.ImglistApp = (function() {
     const VIDEO_EXT = /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp)$/i;
     const IMAGE_EXT = /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i;
     // 历史脏数据里 photo_thumb 可能存的是视频地址，当 <img src> 必然加载失败，统一回退默认封面图。
-    const DEFAULT_VIDEO_COVER = '/Style/img/video-cover-default.webp';
+    const DEFAULT_VIDEO_COVER = '/Style/img/video-poster-fallback.webp';
 
     function cleanUrl(value) {
         return String(value || '').trim().split(/[?#]/)[0];

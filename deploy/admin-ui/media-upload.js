@@ -10,7 +10,9 @@
   var MAX_BYTES = 100 * 1024 * 1024;
   var MIN_QUALITY = 0.45;
   var MAX_QUALITY = 0.95;
-  var DEFAULT_QUALITY = 0.7;
+  // 全站图片与视频统一默认 60%，在保持原分辨率、帧率与音轨的前提下降码率。
+  var DEFAULT_QUALITY = 0.6;
+  var DEFAULT_VIDEO_QUALITY = 0.6;
   var liveUpload = null;
 
   // ---------------------------------------------------------------- video codec
@@ -34,9 +36,12 @@
     // duration、seekable 是 [0, 真实时长]，进度条天然可拖。WebM 直出没有 EBML
     // Duration（duration=Infinity、seekable=[0,null]），拖不动，只能当兜底。
     var candidates = [
-      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-      'video/mp4;codecs=avc1.4D401F,mp4a.40.2',
+      // 同码率下 High/Main Profile 比 Baseline 压缩效率更高，优先选择以保住画质。
       'video/mp4;codecs=avc1.640028,mp4a.40.2',
+      'video/mp4;codecs=avc1.4D401F,mp4a.40.2',
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      'video/mp4;codecs=avc1.640028',
+      'video/mp4;codecs=avc1.4D401F',
       'video/mp4;codecs=avc1.42E01E',
       'video/mp4',
       'video/webm;codecs=vp9,opus',
@@ -58,19 +63,26 @@
     return { ext: '.webm', type: 'video/webm' };
   }
 
-  function normalizeQuality(quality) {
+  function normalizeQuality(quality, fallback) {
     var value = Number(quality);
-    if (!Number.isFinite(value)) value = DEFAULT_QUALITY;
+    if (!Number.isFinite(value)) value = fallback == null ? DEFAULT_QUALITY : fallback;
     return Math.min(MAX_QUALITY, Math.max(MIN_QUALITY, value));
   }
 
+  function defaultQualityForFile(file) {
+    var type = String(file && file.type || '').toLowerCase();
+    var name = String(file && file.name || '').toLowerCase();
+    var isVideo = type.indexOf('video/') === 0 || /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp)$/i.test(name);
+    return isVideo ? DEFAULT_VIDEO_QUALITY : DEFAULT_QUALITY;
+  }
+
   // 目标码率跟随源视频的分辨率与帧率：每像素每帧的位数随「压缩率」线性变化
-  // （0.45 → 0.06 bpp，0.70 → 0.14 bpp，0.95 → 0.22 bpp）。
-  // 以前用固定的 0.45–3 Mbps，1080p 只有约 1.7 Mbps、4K 更惨，画面必然发糊。
-  // 1080p30@70% ≈ 8.7 Mbps、720p30@70% ≈ 3.9 Mbps；4K 封顶 24 Mbps；
+  // （0.45 → 0.06 bpp，0.50 → 0.076 bpp，0.60 → 0.108 bpp，0.70 → 0.14 bpp，0.95 → 0.22 bpp）。
+  // 1080p30@50% ≈ 4.7 Mbps、@60% ≈ 6.7 Mbps、@70% ≈ 8.7 Mbps；720p30@50% ≈ 2.1 Mbps；
+  // 4K 封顶 24 Mbps；分辨率、帧率不降低，音轨保持 128 kbps。
   // 源文件平均码率若本来就不高于目标码率，直接在 compressVideo 里保留原文件。
   function videoBitrate(quality, info) {
-    var normalized = normalizeQuality(quality);
+    var normalized = normalizeQuality(quality, DEFAULT_VIDEO_QUALITY);
     info = info || {};
     var width = Number(info.width) > 0 ? Number(info.width) : 1920;
     var height = Number(info.height) > 0 ? Number(info.height) : 1080;
@@ -549,6 +561,41 @@
   }
   var convertImage = imageAsWebp;
 
+  // 相册宫格只显示 720px 以内的轻量预览，点开大图时才加载原图。
+  // 上传时与压缩后的原图分开生成；失败返回 null，调用方回退原图地址，不阻塞发布。
+  var THUMBNAIL_MAX_WIDTH = 720;
+  var THUMBNAIL_MAX_HEIGHT = 1080;
+  var THUMBNAIL_QUALITY = 0.72;
+  function imageThumbnail(file) {
+    return new Promise(function (resolve) {
+      var type = String(file && file.type || '');
+      if (type.indexOf('image/') !== 0 || type === 'image/svg+xml' || type === 'image/gif') return resolve(null);
+      if (typeof createImageBitmap !== 'function' || typeof document.createElement !== 'function') return resolve(null);
+      createImageBitmap(file).then(function (bitmap) {
+        if (!bitmap.width || !bitmap.height || bitmap.width * bitmap.height > 40000000) { bitmap.close(); resolve(null); return; }
+        var scale = Math.min(1, THUMBNAIL_MAX_WIDTH / bitmap.width, THUMBNAIL_MAX_HEIGHT / bitmap.height);
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        var context = canvas.getContext('2d');
+        if (!context) { bitmap.close(); resolve(null); return; }
+        detectWebpSupport().then(function (canWebp) {
+          var target = canWebp ? 'image/webp' : 'image/jpeg';
+          var extension = canWebp ? '-thumb.webp' : '-thumb.jpg';
+          if (!canWebp) { context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height); }
+          context.imageSmoothingEnabled = true;
+          context.imageSmoothingQuality = 'high';
+          context.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
+          canvas.toBlob(function (blob) {
+            if (!blob || blob.size < 1 || (blob.type && blob.type !== target)) { resolve(null); return; }
+            var base = String(file.name || 'image').replace(/\.[^.]+$/, '') || 'image';
+            resolve(new File([blob], base + extension, { type: target, lastModified: Date.now() }));
+          }, target, THUMBNAIL_QUALITY);
+        });
+      }).catch(function () { resolve(null); });
+    });
+  }
+
   function updatePreview(input, url, type, relatedField) {
     var shell = input.closest('.media-picker-shell');
     var row = (shell && shell.closest('.field-row')) || input.closest('.field-row') || (relatedField && relatedField.closest('.field-row'));
@@ -649,7 +696,7 @@
           if (!Number.isFinite(duration) || duration <= 0) { finish(null); return; }
           try {
             // 避开开头黑场，取一个靠前但已有画面的时间点生成等比封面。
-            video.currentTime = Math.min(1, Math.max(0.01, duration * 0.1), duration * 0.5);
+            video.currentTime = Math.min(1.2, Math.max(0.01, duration * 0.1), duration * 0.5);
           } catch (_) { if (video.readyState >= 2) capture(); }
         });
       };
@@ -658,6 +705,64 @@
       video.onerror = function () { finish(null); };
       video.src = objectUrl;
     });
+  }
+
+  function isVideoFileUrl(url) {
+    return /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp)(?:[?#]|$)/i.test(String(url || '').trim());
+  }
+
+  /**
+   * 从已上传/外部视频地址自动获取时长与首帧封面。
+   * 图床允许跨域读取，但带自定义 Range 的 video 在部分浏览器会拿不到元数据，
+   * 因此先取回 Blob（与本地文件的处理路径完全一致），再生成封面。
+   */
+  function extractVideoMetadataFromUrl(url) {
+    var source = String(url || '').trim();
+    if (!source) return Promise.resolve(null);
+    return fetch(source, { mode: 'cors', credentials: 'omit' }).then(function (response) {
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      return response.blob();
+    }).then(function (blob) {
+      if (!blob.size) throw new Error('empty video');
+      var type = blob.type || 'video/mp4';
+      var ext = (type.split('/')[1] || 'mp4').split(';')[0] || 'mp4';
+      return extractVideoMetadata(new File([blob], 'video.' + ext, { type: type }));
+    }).catch(function () { return null; });
+  }
+
+  function uploadPosterBlob(blob, folder) {
+    var transport = window.LGMediaTransport;
+    if (!transport || typeof transport.upload !== 'function') return Promise.reject(new Error('upload unavailable'));
+    var posterFile = new File([blob], 'video-cover-' + Date.now() + '.jpg', { type: 'image/jpeg' });
+    return transport.upload(posterFile, folder || 'Love/QingDan', {});
+  }
+
+  /**
+   * 保存前补齐时间轴视频的封面与时长：
+   * 无论是后台新上传、粘贴了已有视频地址，还是旧数据漏了字段，都按视频本身自动生成。
+   */
+  function enrichTimelineVideos(content) {
+    var rows = content && Array.isArray(content.timeline) ? content.timeline : [];
+    var videos = rows.filter(function (row) { return row && row.type === 'video' && row.mediaUrl; });
+    return videos.reduce(function (chain, row) {
+      return chain.then(function () {
+        var durationText = String(row.duration == null ? '' : row.duration).trim();
+        var hasDuration = /^\d+:\d{2}/.test(durationText) || Number(durationText) > 0;
+        var missingCover = !row.thumbUrl || isVideoFileUrl(row.thumbUrl);
+        if (hasDuration && !missingCover) return;
+        return extractVideoMetadataFromUrl(row.mediaUrl).then(function (meta) {
+          if (!meta) return;
+          if (!hasDuration && Number.isFinite(Number(meta.duration)) && Number(meta.duration) > 0) {
+            row.duration = formatVideoDuration(meta.duration);
+          }
+          if (missingCover && meta.poster) {
+            return uploadPosterBlob(meta.poster, 'Love/QingDan').then(function (cover) {
+              if (cover && cover.url) row.thumbUrl = cover.url;
+            });
+          }
+        }).catch(function () {});
+      });
+    }, Promise.resolve()).then(function () { return videos.length; });
   }
 
   function upload(input, file, quality, replaceTarget) {
@@ -812,15 +917,17 @@
     var qualityRow = document.createElement('div'); qualityRow.className = 'media-upload-quality';
     var label = document.createElement('label');
     var labelText = document.createElement('span'); labelText.textContent = '压缩率';
-    var range = document.createElement('input'); range.type = 'range'; range.min = String(MIN_QUALITY); range.max = String(MAX_QUALITY); range.step = '0.05'; range.value = String(DEFAULT_QUALITY);
+    var initialQuality = input.accept === 'video/*' ? DEFAULT_VIDEO_QUALITY : DEFAULT_QUALITY;
+    var range = document.createElement('input'); range.type = 'range'; range.min = String(MIN_QUALITY); range.max = String(MAX_QUALITY); range.step = '0.05'; range.value = String(initialQuality);
+    range.dataset.userAdjusted = '0';
     range.setAttribute('aria-label', '图片与视频压缩质量');
-    var output = document.createElement('output'); output.textContent = Math.round(DEFAULT_QUALITY * 100) + '%';
-    range.addEventListener('input', function () { output.textContent = Math.round(Number(range.value) * 100) + '%'; });
+    var output = document.createElement('output'); output.textContent = Math.round(initialQuality * 100) + '%';
+    range.addEventListener('input', function () { range.dataset.userAdjusted = '1'; output.textContent = Math.round(Number(range.value) * 100) + '%'; });
     label.appendChild(labelText); label.appendChild(range);
     qualityRow.appendChild(label); qualityRow.appendChild(output); card.appendChild(qualityRow);
 
     var note = document.createElement('span'); note.className = 'media-folder-hint';
-    note.textContent = '默认 70%，数值越小文件越小，数值越大画质越好。图片统一转为 WebP（浏览器不支持时回退 JPG），动图与 SVG 保留原文件；视频在浏览器内重新编码为 MP4（浏览器不支持时回退 WebM），码率按分辨率与帧率自适应。';
+    note.textContent = (input.accept === 'video/*' ? '视频默认 60%' : '图片和视频默认压缩率均为 60%') + '，数值越小文件越小，数值越大画质越好。图片统一转为 WebP（浏览器不支持时回退 JPG），动图与 SVG 保留原文件；视频保持原分辨率、帧率与音轨，在浏览器内重新编码为 MP4（浏览器不支持时回退 WebM），码率按分辨率与帧率自适应。';
     card.appendChild(note);
     return card;
   }
@@ -877,7 +984,14 @@
     var controls = host && host.querySelector('.media-upload-card input[type="range"]');
     var replaceTarget = input.dataset.insertIntoBody === 'true' ? row && row.querySelector('textarea.rich-editor') : null;
     if (input.classList.contains('media-picker')) input.disabled = true;
-    upload(input, file, controls ? Number(controls.value) : DEFAULT_QUALITY, replaceTarget);
+    var fileDefault = defaultQualityForFile(file);
+    if (controls && controls.dataset.userAdjusted !== '1') {
+      controls.value = String(fileDefault);
+      var card = controls.closest('.media-upload-card');
+      var output = card && card.querySelector('.media-upload-quality output');
+      if (output) output.textContent = Math.round(fileDefault * 100) + '%';
+    }
+    upload(input, file, controls ? Number(controls.value) : fileDefault, replaceTarget);
   }
 
   var observer = new MutationObserver(function (records) {
@@ -894,6 +1008,8 @@
 
   window.LGMediaCompression = {
     DEFAULT_QUALITY: DEFAULT_QUALITY,
+    DEFAULT_VIDEO_QUALITY: DEFAULT_VIDEO_QUALITY,
+    defaultQualityForFile: defaultQualityForFile,
     videoCompressionSupport: videoCompressionSupport,
     chooseVideoMimeType: chooseVideoMimeType,
     containerOf: containerOf,
@@ -903,8 +1019,11 @@
     videoBitrate: videoBitrate,
     compressVideo: compressVideo,
     extractVideoMetadata: extractVideoMetadata,
+    extractVideoMetadataFromUrl: extractVideoMetadataFromUrl,
+    enrichTimelineVideos: enrichTimelineVideos,
     formatVideoDuration: formatVideoDuration,
     imageAsWebp: imageAsWebp,
+    imageThumbnail: imageThumbnail,
     convertImage: convertImage
   };
 })();

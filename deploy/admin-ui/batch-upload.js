@@ -6,7 +6,8 @@
   'use strict';
 
   var MAX_BYTES = 100 * 1024 * 1024;
-  var DEFAULT_QUALITY = (window.LGMediaCompression && window.LGMediaCompression.DEFAULT_QUALITY) || 0.7;
+  var DEFAULT_QUALITY = (window.LGMediaCompression && window.LGMediaCompression.DEFAULT_QUALITY) || 0.6;
+  var DEFAULT_VIDEO_QUALITY = (window.LGMediaCompression && window.LGMediaCompression.DEFAULT_VIDEO_QUALITY) || 0.6;
   var FOLDER = 'Love/XiangCe';
   var uploadSessions = Object.create(null);
 
@@ -116,7 +117,7 @@
 
     var head = el('div', 'batch-upload__head');
     head.appendChild(el('h2', null, '批量上传照片'));
-    head.appendChild(el('p', 'batch-upload__hint', '一次选择多张照片或视频，会按当前压缩率逐张压缩后上传，并自动归入所选相册。默认 70%，数值越小文件越小，数值越大画质越好。'));
+    head.appendChild(el('p', 'batch-upload__hint', '一次选择多张照片或视频，会按当前压缩率逐张压缩后上传，并自动归入所选相册。图片和视频默认压缩率均为 60%；数值越小文件越小，数值越大画质越好。'));
     panel.appendChild(head);
 
     var controls = el('div', 'batch-upload__controls');
@@ -305,8 +306,13 @@
     qualityField.appendChild(el('span', 'batch-upload__label', '压缩率'));
     var range = el('input', 'batch-upload__range');
     range.type = 'range'; range.min = '0.45'; range.max = '0.95'; range.step = '0.05'; range.value = String(DEFAULT_QUALITY);
+    range.dataset.userAdjusted = '0';
     var output = el('output', 'batch-upload__output', Math.round(DEFAULT_QUALITY * 100) + '%');
-    range.addEventListener('input', function () { output.textContent = Math.round(Number(range.value) * 100) + '%'; });
+    range.addEventListener('input', function () {
+      range.dataset.userAdjusted = '1';
+      output.textContent = Math.round(Number(range.value) * 100) + '%';
+      if (typeof renderQueue === 'function') renderQueue();
+    });
     qualityField.appendChild(range); qualityField.appendChild(output);
     controls.appendChild(qualityField);
 
@@ -363,6 +369,13 @@
     if (!Array.isArray(session.files)) session.files = [];
     if (!Array.isArray(session.failedFiles)) session.failedFiles = [];
 
+    function effectiveQuality(file) {
+      if (range.dataset.userAdjusted === '1') return Number(range.value) || DEFAULT_QUALITY;
+      var api = window.LGMediaCompression || {};
+      if (typeof api.defaultQualityForFile === 'function') return api.defaultQualityForFile(file);
+      return mediaKind(file) === 'video' ? DEFAULT_VIDEO_QUALITY : DEFAULT_QUALITY;
+    }
+
     function renderQueue() {
       list.replaceChildren();
       session.files.forEach(function (file, index) {
@@ -379,7 +392,21 @@
       picker.disabled = session.running;
       retryButton.hidden = session.running || session.failedFiles.length === 0;
       retryButton.disabled = session.running || session.failedFiles.length === 0;
-      status.textContent = session.files.length ? ('已选择 ' + session.files.length + ' 个文件，压缩率 ' + Math.round(Number(range.value) * 100) + '%。') : '尚未选择文件。';
+      if (session.files.length) {
+        var onlyVideos = session.files.every(function (file) { return mediaKind(file) === 'video'; });
+        var onlyImages = session.files.every(function (file) { return mediaKind(file) === 'image'; });
+        if (range.dataset.userAdjusted !== '1' && !session.running) {
+          var displayQuality = onlyVideos ? DEFAULT_VIDEO_QUALITY : DEFAULT_QUALITY;
+          range.value = String(displayQuality);
+          output.textContent = Math.round(displayQuality * 100) + '%';
+        }
+        if (range.dataset.userAdjusted === '1') status.textContent = '已选择 ' + session.files.length + ' 个文件，压缩率 ' + Math.round(Number(range.value) * 100) + '%。';
+            else if (onlyVideos) status.textContent = '已选择 ' + session.files.length + ' 个视频，默认压缩率 60%。';
+        else if (onlyImages) status.textContent = '已选择 ' + session.files.length + ' 个图片，默认压缩率 60%。';
+            else status.textContent = '已选择 ' + session.files.length + ' 个文件，图片和视频默认压缩率均为 60%。';
+      } else {
+            status.textContent = '尚未选择文件。默认：图片和视频均为 60%。';
+      }
     }
 
     function readPickerFiles() {
@@ -414,7 +441,6 @@
       startButton.disabled = true;
       picker.disabled = true;
       var files = candidates;
-      var quality = Number(range.value) || DEFAULT_QUALITY;
       var folder = FOLDER;
       var added = [];
       var completedTotal = 0;
@@ -428,6 +454,7 @@
         var file = files[index];
         var row = rows[session.files.indexOf(file)];
         var kind = mediaKind(file);
+        var quality = effectiveQuality(file);
         var compression = window.LGMediaCompression || {};
         // 视频：压缩的同时从原文件提取真实时长与首帧封面，上传后一并写入照片记录。
         // 之前批量上传只存了视频地址，没有封面和时长，后台/前台只能显示黑块。
@@ -441,6 +468,10 @@
           });
         }).then(function (prepared) {
           if (row) row._state.textContent = '上传中…';
+          var isStillImage = mediaKind(prepared) === 'image' && typeof compression.imageThumbnail === 'function';
+          var thumbTask = isStillImage
+            ? compression.imageThumbnail(prepared).catch(function () { return null; })
+            : Promise.resolve(null);
           return post(prepared, folder, function (percent) {
             if (row) { row._fill.style.width = percent + '%'; row._state.textContent = '上传 ' + percent + '%'; }
           }).then(function (result) {
@@ -455,15 +486,22 @@
                 var duration = isVideo && metadata && metadata.duration && typeof compression.formatVideoDuration === 'function'
                   ? compression.formatVideoDuration(metadata.duration)
                   : '';
-                var item = {
-                  album_code: String(albumValue || ''), photo_url: result.url,
-                  photo_thumb: cover || result.url,
-                  VideoCover: cover, video_cover: cover, video_duration: duration, duration: duration,
-                  photo_text: '', photo_date: todayString(), photo_location: '', photo_lng: 0, photo_lat: 0,
-                  isVideo: isVideo
-                };
-                added.push(item);
-                if (row) { row._fill.style.width = '100%'; row._state.textContent = '完成'; row.classList.add('is-done'); }
+                return thumbTask.then(function (thumbFile) {
+                  if (!thumbFile || isVideo) return '';
+                  return post(thumbFile, folder).then(function (thumbResult) {
+                    return thumbResult && thumbResult.url ? thumbResult.url : '';
+                  }).catch(function () { return ''; });
+                }).then(function (thumbUrl) {
+                  var item = {
+                    album_code: String(albumValue || ''), photo_url: result.url,
+                    photo_thumb: isVideo ? (cover || result.url) : (thumbUrl || result.url),
+                    VideoCover: cover, video_cover: cover, video_duration: duration, duration: duration,
+                    photo_text: '', photo_date: todayString(), photo_location: '', photo_lng: 0, photo_lat: 0,
+                    isVideo: isVideo
+                  };
+                  added.push(item);
+                  if (row) { row._fill.style.width = '100%'; row._state.textContent = '完成'; row.classList.add('is-done'); }
+                });
               });
             });
           });

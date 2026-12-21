@@ -52,17 +52,27 @@
         return el;
     }
     function icon(parent, classes) { return add(parent, 'i', 'ph-fill ' + classes); }
-    function image(parent, classes, url, alt) {
+    function image(parent, classes, url, alt, fallbackUrl) {
         if (!safeUrl(url)) return null;
         var el = add(parent, 'img', classes);
         el.loading = 'lazy'; el.decoding = 'async'; el.referrerPolicy = 'no-referrer'; setImage(el, url, alt);
         // 与其他页面的懒加载渐变一致：图片解码完成后加 .loaded，CSS 里从模糊渐显。
         // 若图片已缓存（complete），下一帧直接补上 .loaded，避免渐变卡住。
-        if (el.complete && el.naturalWidth > 0) {
-            el.classList.add('loaded');
-        } else {
-            el.addEventListener('load', function () { el.classList.add('loaded'); }, { once: true });
-            el.addEventListener('error', function () { el.classList.add('loaded'); }, { once: true });
+        var reveal = function () { el.classList.add('loaded'); };
+        var fallback = safeUrl(fallbackUrl), fellBack = false;
+        if (el.complete && el.naturalWidth > 0) reveal();
+        else {
+            el.addEventListener('load', reveal, { once: true });
+            el.addEventListener('error', function () {
+                // 旧照片记录把原图同时写进了 photo_thumb；若对应的轻量缩略图尚未生成（404），
+                // 静默回退到原图，绝不能因为优化图缺失而把照片格留空。
+                if (!fellBack && fallback && fallback !== url) {
+                    fellBack = true;
+                    el.addEventListener('load', reveal, { once: true });
+                    el.addEventListener('error', reveal, { once: true });
+                    el.src = fallback;
+                } else reveal();
+            }, { once: true });
         }
         return el;
     }
@@ -112,7 +122,7 @@
     var VIDEO_EXT = /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp)$/i;
     var IMAGE_EXT = /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i;
     // 历史脏数据里封面字段可能存的是视频地址，当 <img src> 用必然加载失败，统一回退到默认封面图。
-    var DEFAULT_VIDEO_COVER = '/Style/img/video-cover-default.webp';
+    var DEFAULT_VIDEO_COVER = '/Style/img/video-poster-fallback.webp';
     function cleanPath(value) { return text(value).trim().split(/[?#]/)[0]; }
     function isVideoUrl(value) { return VIDEO_EXT.test(cleanPath(value)); }
     function isImageUrl(value) { return IMAGE_EXT.test(cleanPath(value)); }
@@ -680,6 +690,25 @@
         if (size === 8) return { grid: 'grid-8', square: false };
         return { grid: 'grid-9', square: true };
     }
+    // 列表宫格只需要很小的预览图，点开才加载原图。新建记录由后台上传时单独生成
+    // 缩略图并写入 photo_thumb；老记录两列都指向同一张原图，使用随站点部署的
+    // 720px WebP 预览（/uploads/thumbs/），原图地址继续留给 ViewImage 大图查看。
+    var CARD_THUMB_FALLBACK_HOST = 'img.lonelybing.top';
+    function cardPhotoThumb(photo, full) {
+        var raw = text(photo.photo_thumb || photo.photo_url || photo.thumb || photo.url);
+        if (!raw || raw !== full) return { src: imageSafe(raw || full), fallback: '' };
+        try {
+            var parsed = new URL(full, window.location.href);
+            if (parsed.protocol === 'https:' && parsed.hostname.toLowerCase() === CARD_THUMB_FALLBACK_HOST) {
+                var file = decodeURIComponent(parsed.pathname.split('/').pop() || '');
+                var base = file.replace(/\.[^.]+$/, '');
+                if (/^[A-Za-z0-9_-]+$/.test(base)) {
+                    return { src: '/uploads/thumbs/' + base + '.webp', fallback: raw };
+                }
+            }
+        } catch (e) { /* fall through to the recorded URL */ }
+        return { src: imageSafe(raw), fallback: '' };
+    }
     function albumGallery(row, photos) {
         var code = text(row.code);
         var own = photos.filter(function (photo) { return text(photo.album_code || photo.album_id) === code; });
@@ -696,10 +725,12 @@
                 var full = text(photo.photo_url || photo.video_url || photo.url || photo.mediaUrl || photo.photo_thumb || photo.thumb) || thumb;
                 var isVideo = isVideoRow(photo) || isVideoUrl(full);
                 var cover = isVideo ? (stillCover(photo) || '') : '';
+                var cardThumb = isVideo ? { src: imageSafe(cover || ''), fallback: '' } : cardPhotoThumb(photo, full);
                 return {
                     // 视频没有静态封面时 thumb 留空，交给 <video preload="metadata"> 取首帧兜底，
                     // 绝不能把视频地址塞进 <img src>。
-                    thumb: isVideo ? (cover || '') : imageSafe(thumb),
+                    thumb: cardThumb.src,
+                    thumbFallback: cardThumb.fallback,
                     full: full,
                     video: isVideo,
                     cover: cover,
@@ -791,7 +822,7 @@
                     // 且图片地址必须过 imageSafe，避免把视频地址塞进 <img src>。
                     var media = photo.video && !photo.cover
                         ? video(box, 'lg-photo', photo.full, photo.title || title, photo.cover)
-                        : image(box, 'lg-photo', imageSafe(photo.cover || photo.thumb), photo.title || title);
+                        : image(box, 'lg-photo', photo.video ? imageSafe(photo.cover || photo.thumb) : photo.thumb, photo.title || title, photo.thumbFallback);
                     if (media && media.tagName === 'IMG' && safeUrl(photo.full)) media.dataset.original = photo.full;
                     if (photo.video) icon(box, 'lg-video-icon ph-play');
                     if (photo.video && photo.duration) add(box, 'span', 'lg-video-duration', photo.duration);
@@ -827,7 +858,7 @@
                     });
                     add(box, 'span', 'lg-file-size');
                     // 视频没有静态封面时 thumb 为空，体积角标改用视频自身地址，避免角标整块消失。
-                    watchFileSize(box, photo.thumb || photo.full);
+                    watchFileSize(box, photo.full || photo.thumb);
                     // 「+N」遮罩要叠在最后一格照片上，不能作为宫格的兄弟节点，
                     // 否则 grid-N 会多算一格、整块被撑成满屏。
                     if (index === last && gallery.length > 9) {

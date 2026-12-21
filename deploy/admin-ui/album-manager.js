@@ -519,7 +519,7 @@
           preview.playsInline = true;
           preview.preload = 'auto';
           // 没有已保存封面的旧视频：先显示默认封面，解码出首帧后立刻替换，绝不能留一块黑底。
-          preview.poster = '/Style/img/video-cover-default.webp';
+          preview.poster = '/Style/img/video-poster-fallback.webp';
           preview.setAttribute('muted', '');
           preview.setAttribute('playsinline', '');
           var markReady = function () {
@@ -819,13 +819,16 @@
         var files = Array.prototype.slice.call(picker.files || []);
         if (!files.length) return;
         var compression = window.LGMediaCompression || {};
-        var quality = compression.DEFAULT_QUALITY || 0.7;
         var chain = Promise.resolve();
         var added = 0;
         setStatus(details, '正在处理 1 / ' + files.length + '…');
         files.forEach(function (file, index) {
           chain = chain.then(function () {
             var originalIsVideo = fileIsVideo(file);
+        // 未单独指定时按文件类型取默认：图片 60%，视频 60%（同一批混合选择也各自生效）。
+            var quality = typeof compression.defaultQualityForFile === 'function'
+              ? compression.defaultQualityForFile(file)
+        : (originalIsVideo ? (compression.DEFAULT_VIDEO_QUALITY || 0.6) : (compression.DEFAULT_QUALITY || 0.6));
             var metadataTask = originalIsVideo && typeof compression.extractVideoMetadata === 'function'
               ? compression.extractVideoMetadata(file).catch(function () { return null; })
               : Promise.resolve(null);
@@ -839,27 +842,37 @@
                     .then(function (poster) { return poster && poster.url ? poster.url : ''; })
                     .catch(function () { return ''; })
                   : Promise.resolve('');
+                var thumbTask = !isVideo && typeof compression.imageThumbnail === 'function'
+                  ? compression.imageThumbnail(optimized).catch(function () { return null; })
+                  : Promise.resolve(null);
                 return posterTask.then(function (cover) {
-                  var duration = isVideo && metadata && metadata.duration && typeof compression.formatVideoDuration === 'function'
-                    ? compression.formatVideoDuration(metadata.duration)
-                    : '';
-                  photos().push({
-                    id: nextPhotoId(photos()),
-                    album_code: albumCode(album),
-                    photo_url: result.url,
-                    photo_thumb: cover || result.url,
-                    VideoCover: cover,
-                    video_cover: cover,
-                    video_duration: duration,
-                    duration: duration,
-                    photo_text: '',
-                    photo_date: todayString(),
-                    photo_location: '',
-                    photo_lng: 0,
-                    photo_lat: 0,
-                    isVideo: isVideo
+                  return thumbTask.then(function (thumbFile) {
+                    if (!thumbFile || isVideo) return '';
+                    return upload(thumbFile, albumCode(album) || FOLDER).then(function (thumbnail) {
+                      return thumbnail && thumbnail.url ? thumbnail.url : '';
+                    }).catch(function () { return ''; });
+                  }).then(function (thumbUrl) {
+                    var duration = isVideo && metadata && metadata.duration && typeof compression.formatVideoDuration === 'function'
+                      ? compression.formatVideoDuration(metadata.duration)
+                      : '';
+                    photos().push({
+                      id: nextPhotoId(photos()),
+                      album_code: albumCode(album),
+                      photo_url: result.url,
+                      photo_thumb: isVideo ? (cover || result.url) : (thumbUrl || result.url),
+                      VideoCover: cover,
+                      video_cover: cover,
+                      video_duration: duration,
+                      duration: duration,
+                      photo_text: '',
+                      photo_date: todayString(),
+                      photo_location: '',
+                      photo_lng: 0,
+                      photo_lat: 0,
+                      isVideo: isVideo
+                    });
+                    added += 1;
                   });
-                  added += 1;
                 });
               });
             });
