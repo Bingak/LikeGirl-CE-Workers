@@ -2212,7 +2212,7 @@
     }
 
     .lg-author__name {
-        font-family: 'Dancing Script', 'Noto Serif SC Web', 'Noto Serif SC', cursive;
+        font-family: 'Noto Serif SC Web', 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
         font-size: 18px;
         font-weight: 700;
         color: #1f2937;

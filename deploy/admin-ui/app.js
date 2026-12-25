@@ -1162,9 +1162,13 @@
   }
   function renderLocationPanel(editor, location) {
     var myOwner = state.role === 'yoren' ? 'girl' : 'boy';
+    var siteSettings = isRecord(state.content) && isRecord(state.content.site) ? state.content.site : {};
     ['boy', 'girl'].forEach(function (owner) {
       var editable = owner === myOwner;
       var defaultName = owner === 'boy' ? 'Bing' : 'Yoren';
+      // 对外展示的姓名统一来自「站点设置」的 site.boy / site.girl。
+      // 位置板块不再重复维护第二份名字，避免两处输入框各改各的、页面新旧混用。
+      var canonicalName = String(siteSettings[owner] || '').trim() || defaultName;
       var card = document.createElement('section'); card.className = 'location-person-card';
       var heading = document.createElement('h3'); heading.textContent = owner === 'boy' ? '男生位置' : '女生位置'; card.appendChild(heading);
       // 头像预览：上传后立即在这里看到效果，避免只改了一串地址却不知道换没换成功。
@@ -1180,7 +1184,7 @@
       if (!editable) {
         var shown = isRecord(location[owner]) ? location[owner] : {};
         var nameRow = document.createElement('p'); nameRow.className = 'field-hint location-person-name';
-        nameRow.textContent = String(shown.name || '').trim() || defaultName;
+        nameRow.textContent = canonicalName;
         card.appendChild(nameRow);
         var readonlyPlace = document.createElement('p');
         readonlyPlace.className = 'field-hint location-current-place';
@@ -1192,12 +1196,13 @@
       }
       var person = isRecord(location[owner]) ? location[owner] : (location[owner] = {});
       if (!Array.isArray(person.coords) || person.coords.length !== 2) person.coords = [null, null];
-      if (!String(person.name || '').trim()) person.name = defaultName;
       // city / label 仍需存在，供高德搜索结果回填；但不渲染成手填输入框。
       ['city', 'label', 'avatar'].forEach(function (key) {
         if (!Object.prototype.hasOwnProperty.call(person, key)) person[key] = '';
       });
-      addField(card, 'name', person.name, ['location', owner, 'name'], 1);
+      var ownNameRow = document.createElement('p'); ownNameRow.className = 'field-hint location-person-name';
+      ownNameRow.textContent = canonicalName;
+      card.appendChild(ownNameRow);
       // 头像链接支持直接填地址，也支持从本地上传（上传卡沿用后台统一的按钮样式）。
       // 前台导航栏、地图标记和情侣卡片读的都是这个字段，改完刷新页面即可全部生效。
       addField(card, 'avatar', person.avatar, ['location', owner, 'avatar'], 1);

@@ -1793,6 +1793,7 @@ const refreshLoverMarkerAvatars = () => {
         const content = typeof marker.getContent === 'function' ? marker.getContent() : null;
         const img = content && content.querySelector ? content.querySelector('.lover-marker-avatar img') : null;
         if (img && img.getAttribute('src') !== nextSrc) img.src = nextSrc;
+        if (img && lover.name) img.alt = String(lover.name);
     });
 };
 
@@ -1808,15 +1809,36 @@ const hydrateLoversWeather = () => {
                 ? String(site.boy || 'Bing')
                 : String(site.girl || 'Yoren');
             const defaultAvatar = (side) => side === 'left' ? '/uploads/me_bing.jpg' : '/uploads/me_yoren.jpg';
+            const configured = window.LG_CONFIG || {};
+            // 后台改的是站点设置里的 site.boy / site.girl；location.*.name 常是旧数据。
+            // 名字优先取最新站点设置，头像优先取位置里的最新上传，避免旧名字把新名字盖回去。
+            const canonicalName = (side) => {
+                const fromPayload = side === 'left' ? (site.boy || site.maleName) : (site.girl || site.femaleName);
+                const fromConfig = side === 'left'
+                    ? (configured.maleName || configured.boy)
+                    : (configured.femaleName || configured.girl);
+                return String(fromPayload || fromConfig || '').trim();
+            };
+            const canonicalAvatar = (side) => {
+                const fromConfig = side === 'left' ? configured.maleAvatar : configured.femaleAvatar;
+                return String(fromConfig || '').trim();
+            };
             [['boy', 'left'], ['girl', 'right']].forEach(([personKey, side]) => {
                 const person = location[personKey] || {};
+                const name = canonicalName(side) || person.name || defaultName(side);
+                const hasOwnAvatar = Object.prototype.hasOwnProperty.call(person, 'avatar');
+                const uploadedAvatar = typeof person.avatar === 'string' ? person.avatar.trim() : '';
+                // 实时内容明确给了空头像表示后台已清空自定义头像，此时回默认图，
+                // 不能继续沿用首屏配置里的旧头像；没有该字段时才用首屏配置兜底。
+                const avatar = uploadedAvatar || (hasOwnAvatar ? defaultAvatar(side) : (canonicalAvatar(side) || defaultAvatar(side)));
                 const nameEl = document.getElementById('lover-' + side + '-name');
                 const avatarEl = document.getElementById('lover-' + side + '-avatar');
                 // 无论对方是否填写了资料都要刷新姓名/头像，
                 // 否则会一直沿用构建快照里的名字（例如两侧都显示 Bing）。
-                if (nameEl) nameEl.textContent = person.name || defaultName(side);
+                if (nameEl) nameEl.textContent = name;
                 if (avatarEl) {
-                    avatarEl.src = person.avatar || defaultAvatar(side);
+                    avatarEl.src = avatar;
+                    avatarEl.alt = name;
                     avatarEl.classList.remove('avatar-empty');
                 }
                 // 同步到地图配置，保证点击头像弹出的小卡片也使用实时姓名/头像。
@@ -1824,8 +1846,8 @@ const hydrateLoversWeather = () => {
                 const configIndex = side === 'left' ? 0 : 1;
                 if (loversConfig[configIndex]) {
                     const entry = loversConfig[configIndex];
-                    entry.name = person.name || defaultName(side);
-                    entry.avatar = person.avatar || defaultAvatar(side);
+                    entry.name = name;
+                    entry.avatar = avatar;
                     entry.city = person.city || '';
                     entry.label = person.label || person.city || '';
                     entry.coords = Array.isArray(person.coords) && person.coords.length === 2 ? person.coords : null;
@@ -1850,8 +1872,15 @@ const addLoversMarkers = (map, lovers) => {
 
     // 快照里的情侣数据可能还没带上头像：先按“左=男生、右=女生”补默认头像与姓名，
     // 否则两个标记都会落到匿名头像，看起来像同一个人。
-    const loverFallbackAvatars = ['/uploads/me_bing.jpg', '/uploads/me_yoren.jpg'];
-    const loverFallbackNames = ['Bing', 'Yoren'];
+    const fallbackConfig = window.LG_CONFIG || {};
+    const loverFallbackAvatars = [
+        fallbackConfig.maleAvatar || '/uploads/me_bing.jpg',
+        fallbackConfig.femaleAvatar || '/uploads/me_yoren.jpg'
+    ];
+    const loverFallbackNames = [
+        fallbackConfig.maleName || fallbackConfig.boy || 'Bing',
+        fallbackConfig.femaleName || fallbackConfig.girl || 'Yoren'
+    ];
     lovers.slice(0, 2).forEach((lover, index) => {
         if (!lover || typeof lover !== 'object') return;
         if (!String(lover.avatar || '').trim()) lover.avatar = loverFallbackAvatars[index];
@@ -3912,6 +3941,8 @@ const createAnniversaryPanel = (anniversaries) => {
                 daysLeft: Number.isFinite(days) ? days : calculateDaysToAnniversary(item.date)
             };
         })
+        // 生日倒计时卡片不再在地图右下角展示；后台的纪念日数据保持不动。
+        .filter(item => !/(?:生日|寿辰|诞辰|生辰)/.test(String(item.title || '')))
         .filter(item => item.daysLeft >= 0);
     if (!list.length) return;
 

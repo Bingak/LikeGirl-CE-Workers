@@ -1155,6 +1155,74 @@
             return row;
         },
 
+        /**
+         * 两位主角的名字只认站点设置（site.boy / site.girl），头像认后台位置设置
+         * （location.boy.avatar / location.girl.avatar）。页面静态注入的
+         * TIMELINE_AUTHORS、首屏快照或 location.*.name 可能还是旧值，
+         * 每次请求和首屏渲染前都从当前站点配置回灌，避免后台改名/换头像后仍显示默认值。
+         */
+        syncAuthors(base) {
+            const authors = Object.assign({}, base || window.TIMELINE_AUTHORS || {});
+            const bootDoc = window.__LG_BOOTSTRAP__ || {};
+            const liveDoc = window.LG_SITE_CONTENT || {};
+            const boot = bootDoc.site || {};
+            const live = liveDoc.site || {};
+            const config = window.LG_CONFIG || {};
+            const read = (keys) => {
+                for (const source of [live, boot, config]) {
+                    for (const key of keys) {
+                        const value = typeof source[key] === 'string' ? source[key].trim() : '';
+                        if (value) return value;
+                    }
+                }
+                return '';
+            };
+            const boy = read(['boy', 'maleName']);
+            const girl = read(['girl', 'femaleName']);
+            const readAvatar = (personKey, legacyKeys) => {
+                // 页面首屏的 __LG_BOOTSTRAP__ 与运行中的 LG_SITE_CONTENT 都来自
+                // /api/site-content，头像每次上传后会以新的 URL 出现在这里。
+                // 已有实时内容时以它为准：最新快照里头像为空代表后台已清空，
+                // 不能再到旧的首屏快照里把换掉的头像找回来。
+                const readFromDoc = (doc) => {
+                    const location = doc && doc.location;
+                    if (!location || typeof location !== 'object') return { present:false, value:'' };
+                    const people = location.location && typeof location.location === 'object' ? location.location : location;
+                    const person = people[personKey];
+                    if (!person || typeof person !== 'object') return { present:false, value:'' };
+                    return { present:true, value: typeof person.avatar === 'string' ? person.avatar.trim() : '' };
+                };
+                const liveAvatar = readFromDoc(liveDoc);
+                if (liveAvatar.present) return { found:true, value:liveAvatar.value };
+                const bootAvatar = readFromDoc(bootDoc);
+                if (bootAvatar.present) return { found:true, value:bootAvatar.value };
+                for (const source of [live, boot, config]) {
+                    for (const key of legacyKeys) {
+                        const value = typeof source[key] === 'string' ? source[key].trim() : '';
+                        if (value) return { found:true, value:value };
+                    }
+                }
+                return { found:false, value:'' };
+            };
+            const boyAvatar = readAvatar('boy', ['maleAvatar', 'boyAvatar']);
+            const girlAvatar = readAvatar('girl', ['femaleAvatar', 'girlAvatar']);
+            // 后台清空自定义头像时回到站点默认图，不能保留上一次渲染的旧 URL。
+            if (boyAvatar.found && !boyAvatar.value) boyAvatar.value = '/uploads/me_bing.jpg';
+            if (girlAvatar.found && !girlAvatar.value) girlAvatar.value = '/uploads/me_yoren.jpg';
+            const assign = (keys, name, avatar) => {
+                if (!name && !avatar) return;
+                keys.forEach(key => {
+                    if (!authors[key] || typeof authors[key] !== 'object') return;
+                    if (name) authors[key].name = name;
+                    if (avatar) authors[key].avatar = avatar;
+                });
+            };
+            assign(['1', 'male'], boy, boyAvatar.value);
+            assign(['2', 'female'], girl, girlAvatar.value);
+            window.TIMELINE_AUTHORS = authors;
+            return authors;
+        },
+
         fetchData() {
             return new Promise((resolve, reject) => {
                 $.ajax({
@@ -1165,7 +1233,7 @@
                         if (res && res.code === 200) {
                             const list = Array.isArray(res.data) ? res.data : (res.data && Array.isArray(res.data.data) ? res.data.data : []);
                             resolve({
-                                authors: window.TIMELINE_AUTHORS || {},
+                                authors: DataService.syncAuthors(),
                                 data: list.map(item => DataService.normalizeItem(item)).filter(Boolean)
                             });
                         } else {
@@ -1533,7 +1601,7 @@
             this.destroy();
 
             return DataService.fetchData().then(result => {
-                this._authors = result.authors;
+                this._authors = DataService.syncAuthors(result.authors);
                 this._rawData = result.data;
                 CardGenerator.setAuthors(this._authors);
 
@@ -1573,6 +1641,17 @@
         if ($('#timeline-container').length > 0) {
             TimelineModule.loadFromServer();
         }
+    });
+
+    // 后台保存站点名称后，其他标签页或站点内容刷新会广播新数据；
+    // 已渲染的轨迹卡片就地重绘作者名，不必等刷新整页。
+    document.addEventListener('lg:site-content', function (event) {
+        if (!TimelineModule._initialized || !TimelineModule._rawData.length) return;
+        const detail = event && event.detail;
+        if (!detail || !detail.site || typeof detail.site !== 'object') return;
+        TimelineModule._authors = DataService.syncAuthors(TimelineModule._authors);
+        CardGenerator.setAuthors(TimelineModule._authors);
+        TimelineModule._renderTimeline();
     });
 
     // ============================================

@@ -67,8 +67,27 @@ function message(row) {
   if (msg.city) msg.city = chineseCityName(msg.city);
   const out = sanitize(msg); out.textHtml = escapeHtml(String(out.text)).replace(/\r?\n/g,'<br>'); return out;
 }
-function locationProjection(content) {
+function displayName(value, fallback) {
+  const name = typeof value === 'string' ? value.trim() : '';
+  return name || fallback;
+}
+/* 站点设置里的两位主角姓名是公开页面的唯一姓名来源；旧数据里 location.boy.name
+   常保留着默认的 Bing，不能让它覆盖后台已经改好的 site.boy / site.girl。 */
+function canonicalNames(site, loc) {
+  loc = loc || {};
+  return {
+    boy: displayName(site?.boy, displayName(site?.maleName, displayName(loc.boy?.name, 'Bing'))),
+    girl: displayName(site?.girl, displayName(site?.femaleName, displayName(loc.girl?.name, 'Yoren'))),
+  };
+}
+function syncDefaultCopyright(site, names) {
+  if (site.copyright === '2026 Bing & Yoren 版权所有') site.copyright = `2026 ${names.boy} & ${names.girl} 版权所有`;
+}
+function locationProjection(content, names) {
   const loc = clone(content.location || {}); loc.boy ||= {}; loc.girl ||= {};
+  names = names || canonicalNames(content.site, loc);
+  loc.boy.name = names.boy;
+  loc.girl.name = names.girl;
   const items = [loc.boy,loc.girl].filter(p=>p.coords).map(p=>({name:p.name||'',city:p.city||p.label||'',label:p.city||p.label||'',coords:p.coords,avatar:p.avatar||''}));
   let distanceKm = null; const a=coords(loc.boy), b=coords(loc.girl);
   if (a?.length===2 && b?.length===2) { const rad=Math.PI/180, lat1=Number(a[1])*rad,lat2=Number(b[1])*rad,dlon=(Number(b[0])-Number(a[0]))*rad,dlat=lat2-lat1,x=Math.sin(dlat/2)**2+Math.cos(lat1)*Math.cos(lat2)*Math.sin(dlon/2)**2; if ([...a,...b].every(v=>Number.isFinite(Number(v)))) distanceKm=Math.round(6371*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x))*10)/10; }
@@ -142,17 +161,21 @@ function detailPhoto(p,i) {
   const duration=video?String(p.video_duration??p.duration??p.photo_duration??''):'';
   return {id:p.id??i+1,photo_text:p.photo_text??p.title??'',photo_url:url,photo_thumb:cover||p.photo_thumb||p.thumb||p.url||'',photo_date:p.photo_date??p.date??'',photo_location:p.photo_location??p.location??'',isVideo:video,photo_type:video?1:0,VideoCover:cover,video_cover:cover,thumbUrl:cover,video_duration:duration,duration,photo_lat:p.photo_lat??p.lat??null,photo_lng:p.photo_lng??p.lng??null};
 }
-function photoList(album, photos) { const videos=photos.filter(p=>p.isVideo).length,total=photos.length; return {code:200,msg:'ok',data:{album:{title:album.title??album.name??'',date:album.date??'',location:album.location??'',desc:album.description??album.desc??'',cover:album.cover??'',author:album.author??'Bing'},photos,counts:{total,image:total-videos,video:videos},pagination:{page:1,per_page:Math.max(20,total),total,total_pages:1,has_more:false}}}; }
+function photoList(album, photos, defaultAuthor) { const videos=photos.filter(p=>p.isVideo).length,total=photos.length,author=typeof album.author==='string'?album.author.trim():album.author; return {code:200,msg:'ok',data:{album:{title:album.title??album.name??'',date:album.date??'',location:album.location??'',desc:album.description??album.desc??'',cover:album.cover??'',author:author||defaultAuthor||'Bing'},photos,counts:{total,image:total-videos,video:videos},pagination:{page:1,per_page:Math.max(20,total),total,total_pages:1,has_more:false}}}; }
 
 /** Produce API_DATA-compatible public projections from runtime site content. */
 export function projectContent(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || CONTRACT_FIELDS.some(key=>!(key in input))) throw new TypeError('site-content must contain every contract field');
   const content=normalizeContent(clone(input));
   const site=content.site||{};
+  const names=canonicalNames(site, content.location);
+  site.boy=names.boy;
+  site.girl=names.girl;
   if (site.copyright == null || site.copyright === '') site.copyright=site.Copyright || '2026 Bing & Yoren 版权所有';
+  syncDefaultCopyright(site, names);
   delete site.Copyright;
   content.site=Object.fromEntries(Object.entries(site).filter(([key])=>SITE_FIELDS.has(key)));
-  content.location=locationProjection(content);
+  content.location=locationProjection(content, names);
   for (const key of ['status','moments','albums','events','milestones','timeline','photos']) content[key]=list(content[key]);
   content.loveDays = mergeLoveDays(content);
   content.milestones = content.loveDays.map(day => ({ id:day.id, title:day.title, date:day.date, desc:day.desc, done:day.done, annual:day.annual, city:day.city, coords:day.coords }));
@@ -180,7 +203,7 @@ export function projectContent(input) {
   const mapConfig={title:content.site.title||'LOVE NEST',version:'2.2.10',enabled:true,provider:'amap',apiKey:''};
   const lovers=content.location.lovers, startDate=content.site.startTime||content.site.siteStartTime||'';
   const out={'site-content':projectedContent,'map_config':mapConfig,'map_albums':{albums},'map_events':{events},'map_messages':{messages:mapMessages},'map_moments':{moments},'map_milestones':{milestones},'map_lovers':{lovers,loveStartDate:startDate,milestones},'map_footprints':{footprints:mapFootprints},timeline:{code:200,data:content.timeline},moments,'messages-list-all':{code:200,msg:'查询成功',data:{items:allMessages,pagination:{page:1,limit:Math.max(50,allMessages.length),total:allMessages.length,has_more:false}}},map_all:{config:mapConfig,lovers,loveStartDate:startDate,milestones,footprints:mapFootprints,events,albums,messages:mapMessages,moments}};
-  for (const a of content.albums) { const code=String(a.code??a.id??''), detail=photos.filter(p=>String(p.album_code??p.album_id??code)===code).map(detailPhoto); out[`photos_${code}_p1`]=photoList(a,detail); out[`map_album_photos_${code}`]={photos:detail.map(p=>({id:p.id,url:p.photo_url,thumb:p.photo_thumb,date:p.photo_date,location:p.photo_location,coords:p.photo_lng!=null&&p.photo_lat!=null?[p.photo_lng,p.photo_lat]:null,isVideo:p.isVideo,photo_type:p.photo_type,VideoCover:p.VideoCover,video_duration:p.video_duration})),code}; }
+  for (const a of content.albums) { const code=String(a.code??a.id??''), detail=photos.filter(p=>String(p.album_code??p.album_id??code)===code).map(detailPhoto); out[`photos_${code}_p1`]=photoList(a,detail,names.boy); out[`map_album_photos_${code}`]={photos:detail.map(p=>({id:p.id,url:p.photo_url,thumb:p.photo_thumb,date:p.photo_date,location:p.photo_location,coords:p.photo_lng!=null&&p.photo_lat!=null?[p.photo_lng,p.photo_lat]:null,isVideo:p.isVideo,photo_type:p.photo_type,VideoCover:p.VideoCover,video_duration:p.video_duration})),code}; }
   for (const m of roots) out[`replies_${m.id}`]={code:200,msg:'查询成功',data:{parent:m,replies:replies[String(m.id)]||[],count:(replies[String(m.id)]||[]).length}};
   for (const [key,value] of Object.entries(out)) out[key]=sanitize(value);
   return out;

@@ -287,6 +287,14 @@
         config.title = text(site.title);
         config.boy = config.maleName = text(site.boy || site.maleName || boy.name);
         config.girl = config.femaleName = text(site.girl || site.femaleName || girl.name);
+        // 页面的静态 title/description 仍是默认 Bing 与 Yoren；契约改为站点设置
+        // 里的姓名后，同步维护描述里的称谓，避免页面源码与正文各叫各的。
+        var coupleNames = config.maleName + '与' + config.femaleName;
+        all('meta[name="description"], meta[name="keywords"], meta[property="og:description"], meta[name="twitter:description"]').forEach(function (meta) {
+            var content = meta.getAttribute('content') || '';
+            var updated = content.replace(/Bing与Yoren/g, coupleNames).replace(/Bing & Yoren/g, config.maleName + ' & ' + config.femaleName);
+            if (updated !== content) meta.setAttribute('content', updated);
+        });
         config.maleAvatar = safeUrl(boy.avatar || site.maleAvatar || site.boyAvatar || config.maleAvatar);
         config.femaleAvatar = safeUrl(girl.avatar || site.femaleAvatar || site.girlAvatar || config.femaleAvatar);
         config.startTime = text(site.startTime);
@@ -476,17 +484,20 @@
         var distance = Number.isFinite(distanceKm) ? distanceKm.toFixed(1) : '—';
         all('.km-value').forEach(function (el) { put(el, distance); });
         // 地图 lovers 模式的名字/头像/坐标也写死在模板里，改后台位置后要同步。
+        // 模板里的初始顺序是右→左（女生在前），不能按数组下标把男生写进第一位；
+        // 这里重建为固定的 [男生, 女生] 顺序，名字只取站点设置，头像取位置设置。
         if (window.LGMAP_CONFIG && Array.isArray(window.LGMAP_CONFIG.lovers)) {
             var loverFields = [[boy, config.maleName, config.maleAvatar], [girl, config.femaleName, config.femaleAvatar]];
-            window.LGMAP_CONFIG.lovers.forEach(function (lover, i) {
-                var src = loverFields[i];
-                if (!src) return;
-                if (src[0].coords) lover.coords = src[0].coords;
-                if (src[1]) { lover.name = src[1]; }
-                var label = text(src[0].city || src[0].label);
-                if (label) lover.label = label;
-                var avatar = text(src[0].avatar) || src[2];
-                if (avatar) lover.avatar = avatar;
+            window.LGMAP_CONFIG.lovers = loverFields.map(function (src, i) {
+                var person = src[0] || {};
+                var entry = {};
+                if (Array.isArray(person.coords) && person.coords.length === 2) entry.coords = person.coords;
+                if (src[1]) entry.name = src[1];
+                var label = text(person.city || person.label);
+                if (label) { entry.label = label; entry.city = label; }
+                var avatar = text(person.avatar) || src[2];
+                if (avatar) entry.avatar = avatar;
+                return entry;
             });
         }
         var settings = data.commentSettings || {};
@@ -1274,10 +1285,12 @@
             { name: text(siteInfo.girl || 'Yoren'), avatar: text(loc.girl && loc.girl.avatar || '/uploads/me_yoren.jpg') }
         ];
         ['left', 'right'].forEach(function (side, index) {
-            var person = people[index] || loverDefaults[index] || {};
+            var person = Object.assign({}, people[index] || loverDefaults[index] || {});
             var fallback = loverDefaults[index] || {};
             if (!text(person.avatar)) person.avatar = fallback.avatar;
-            if (!text(person.name)) person.name = fallback.name;
+            // 名字以站点设置为准；location.lovers 里的旧名字只作最后兜底。
+            var canonicalName = index === 0 ? text(siteInfo.boy || siteInfo.maleName) : text(siteInfo.girl || siteInfo.femaleName);
+            person.name = canonicalName || text(person.name) || fallback.name;
             put(q('#lover-' + side + '-name'), person.name);
             // 后台已不再手填「标签」，这里优先用高德回填的城市，标签只作兜底。
             put(q('#lover-' + side + '-location'), person.city || person.label);
@@ -1294,8 +1307,12 @@
         // 足迹板块已下线；地图「留言模式」只展示留言标记。
     }
 
-    /* 「每年重复」的纪念日（生日、在一起纪念日等）：后台只保存一次填写的日期，
-     * 这里把它顺延到下一次发生的日期，交给地图的情侣模式倒计时面板使用。 */
+    /* 「每年重复」的纪念日（在一起纪念日等）：后台只保存一次填写的日期，
+     * 这里把它顺延到下一次发生的日期，交给地图的情侣模式倒计时面板使用。
+     * 生日卡片已下线：生日仍保留在纪念日列表/后台数据中，但不再送到地图。 */
+    function isBirthdayAnniversary(title) {
+        return /(?:生日|寿辰|诞辰|生辰)/.test(text(title));
+    }
     function anniversaries(list) {
         var today = new Date();
         today.setHours(0, 0, 0, 0);
@@ -1304,23 +1321,31 @@
             if (!item || !(item.annual === true || item.annual === 1 || item.annual === '1')) return;
             var match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text(item.date));
             if (!match) return;
+            var title = text(item.title || item.name || '纪念日');
+            if (isBirthdayAnniversary(title)) return;
             var month = Number(match[2]);
             var day = Number(match[3]);
             if (month < 1 || month > 12 || day < 1 || day > 31) return;
             var next = new Date(today.getFullYear(), month - 1, day);
             if (next < today) next = new Date(today.getFullYear() + 1, month - 1, day);
             entries.push({
-                title: text(item.title || item.name || '纪念日'),
+                title: title,
                 date: next.getFullYear() + '-' + ('0' + (next.getMonth() + 1)).slice(-2) + '-' + ('0' + next.getDate()).slice(-2),
                 daysLeft: Math.ceil((next - today) / 86400000)
             });
         });
         entries.sort(function (a, b) { return a.daysLeft - b.daysLeft; });
         var mapConfig = window.LGMAP_CONFIG;
-        if (!mapConfig || !entries.length) return;
+        if (!mapConfig) return;
         // 地图右下角的纪念日卡片改成轮播：给出完整列表，同时保留 nextAnniversary 兼容旧逻辑。
         mapConfig.anniversaries = entries;
-        mapConfig.nextAnniversary = { title: entries[0].title, date: entries[0].date, daysLeft: entries[0].daysLeft };
+        if (entries.length) {
+            mapConfig.nextAnniversary = { title: entries[0].title, date: entries[0].date, daysLeft: entries[0].daysLeft };
+        } else {
+            delete mapConfig.nextAnniversary;
+            var birthdayPanel = q('#anniversary-panel');
+            if (birthdayPanel) birthdayPanel.remove();
+        }
     }
 
     // 留言正文里的 OwO 短码（:@(看热闹)）要渲染成表情图，表情表整页只拉一次。
@@ -1533,9 +1558,13 @@
 
     function hydrate(data) {
         var albums = newestFirst(rows(data.albums).filter(function (row) { return text(row.code) !== ''; }));
-        all('[data-site-copyright]').forEach(function (el) { put(el, text((data.site || {}).copyright) || '2026 Bing & Yoren 版权所有'); });
         var events = rows(data.events).filter(function (row) { return text(row.id) !== ''; });
         identity(data);
+        var copyright = text((data.site || {}).copyright);
+        if (!copyright || copyright === '2026 Bing & Yoren 版权所有') {
+            copyright = '2026 ' + (config.maleName || 'Bing') + ' & ' + (config.femaleName || 'Yoren') + ' 版权所有';
+        }
+        all('[data-site-copyright]').forEach(function (el) { put(el, copyright); });
         statCards(data);
         bindStatCards(); bindFeatureCard();
         featureAlbum(data); albumPreview(albums); albumGrid(albums, data.photos); albumDetail(albums);
