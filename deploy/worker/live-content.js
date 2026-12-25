@@ -81,7 +81,11 @@ function canonicalNames(site, loc) {
   };
 }
 function syncDefaultCopyright(site, names) {
-  if (site.copyright === '2026 Bing & Yoren 版权所有') site.copyright = `2026 ${names.boy} & ${names.girl} 版权所有`;
+  const current = typeof site.copyright === 'string' ? site.copyright.trim() : '';
+  // 版权文案默认由两位主角姓名生成：旧版固定文案或旧姓名生成的文案都随后台 site.boy / site.girl 实时更新。
+  if (!current || current === '2026 Bing & Yoren 版权所有' || /^2026 .+ & .+ 版权所有$/.test(current)) {
+    site.copyright = `2026 ${names.boy} & ${names.girl} 版权所有`;
+  }
 }
 function locationProjection(content, names) {
   const loc = clone(content.location || {}); loc.boy ||= {}; loc.girl ||= {};

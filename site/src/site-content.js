@@ -1561,7 +1561,8 @@
         var events = rows(data.events).filter(function (row) { return text(row.id) !== ''; });
         identity(data);
         var copyright = text((data.site || {}).copyright);
-        if (!copyright || copyright === '2026 Bing & Yoren 版权所有') {
+        // 默认版权文案（含旧版固定文案/旧姓名生成的文案）始终跟随站点设置里的男女名字。
+        if (!copyright || copyright === '2026 Bing & Yoren 版权所有' || /^2026 .+ & .+ 版权所有$/.test(copyright)) {
             copyright = '2026 ' + (config.maleName || 'Bing') + ' & ' + (config.femaleName || 'Yoren') + ' 版权所有';
         }
         all('[data-site-copyright]').forEach(function (el) { put(el, copyright); });

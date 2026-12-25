@@ -2339,6 +2339,7 @@
       if (requestId !== notifySettingsRequestId || epoch !== viewEpoch) return;
       $('notifyEnabled').checked = !!(data && data.enabled);
       $('notifyTo').value = (data && data.to) || '';
+      $('notifyFrom').value = (data && data.from) || '';
     }).catch(function (error) {
       if (requestId === notifySettingsRequestId && epoch === viewEpoch) showMessage($('notifyMessage'), '加载失败：' + describeError(error), 'error');
     });
@@ -2352,7 +2353,7 @@
     button.disabled = true;
     notifySettingsRequestId += 1;
     var epoch = viewEpoch;
-    request('/api/admin/notify', { method: 'PUT', body: JSON.stringify({ enabled: $('notifyEnabled').checked, to: $('notifyTo').value.trim() }) }).then(function () {
+    request('/api/admin/notify', { method: 'PUT', body: JSON.stringify({ enabled: $('notifyEnabled').checked, to: $('notifyTo').value.trim(), from: $('notifyFrom').value.trim() }) }).then(function () {
       if (epoch === viewEpoch) showMessage($('notifyMessage'), '通知设置已保存。', 'success');
     }).catch(function (error) { if (epoch === viewEpoch) showMessage($('notifyMessage'), '保存失败：' + describeError(error), 'error'); }).then(function () { button.disabled = false; });
   });

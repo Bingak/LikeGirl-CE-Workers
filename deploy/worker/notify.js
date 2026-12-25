@@ -21,6 +21,16 @@ const EMAIL_RE = /^[^\u0000-\u001f\s@<>]+@[^\u0000-\u001f\s@<>]+\.[^\u0000-\u001
 const extractEmail = (value) => String(value ?? '').replace(/^.*<\s*([^>]+?)\s*>$/, '$1').trim();
 const SETTINGS_KEY = 'notifySettings';
 const DEFAULT_FROM = 'LOVE NEST <support@lonelybing.top>';
+/** 后台填写的“网站通知邮箱”（发件地址）优先于默认值；也兼容环境变量 NOTIFY_FROM。 */
+export function validNotifyFrom(value) {
+  if (typeof value !== 'string') return '';
+  const from = value.trim();
+  if (!from || from.length > 200 || /[\u0000-\u001f\u007f]/.test(from)) return '';
+  return EMAIL_RE.test(extractEmail(from)) ? from : '';
+}
+function resolveNotifyFrom(settings, env) {
+  return validNotifyFrom(settings?.from) || validNotifyFrom(env?.NOTIFY_FROM) || DEFAULT_FROM;
+}
 const NOTIFY_SUBJECT = 'LOVE NESTの小窝上有新留言了喵~';
 const REPLY_SUBJECT = 'LOVE NESTの小窝上有人回复了某人的留言喵~';
 /* 发给被回复留言者的主题（站主指定，两个「的」按原文保留）；管理员抄送仍用 REPLY_SUBJECT。 */
@@ -292,7 +302,7 @@ function renderTestEmail() {
 export async function sendEmail(env, { from, to, subject, html, text, idempotencyKey }) {
   const apiKey = env.RESEND_API_KEY;
   if (!apiKey) return { ok: false, error: 'RESEND_API_KEY 未配置', status: 503 };
-  if (typeof from !== 'string' || !EMAIL_RE.test(extractEmail(from)) || from.length > 200) return { ok: false, error: '发件邮箱格式不正确', status: 400 };
+  if (!validNotifyFrom(from)) return { ok: false, error: '发件邮箱格式不正确', status: 400 };
   const recipients = Array.isArray(to) ? to : [to];
   if (!recipients.length || recipients.length > 50 || recipients.some((r) => typeof r !== 'string' || !EMAIL_RE.test(r))) return { ok: false, error: '收件邮箱格式不正确', status: 400 };
   if (typeof subject !== 'string' || !subject.trim() || subject.length > 200) return { ok: false, error: '邮件主题无效', status: 400 };
@@ -396,7 +406,7 @@ export async function notifyNewComment(env, { targetType, targetId, name, text, 
     theme: 'coral',
   });
   return sendEmail(env, {
-    from: DEFAULT_FROM,
+    from: resolveNotifyFrom(settings, env),
     to,
     subject,
     html,
@@ -414,7 +424,7 @@ export async function notifyMessageReply(env, { reply, parent, pending = false, 
   try {
     const settings = await readNotifySettings(env);
     if (settings.enabled !== true) return { skipped: true };
-    const from = DEFAULT_FROM;
+    const from = resolveNotifyFrom(settings, env);
     const replyName = String(reply?.name || '匿名').trim() || '匿名';
     const replyText = String(reply?.text ?? '').trim();
     const parentText = String(parent?.text ?? '').trim();
@@ -529,7 +539,12 @@ export async function handleNotifyAdmin(request, env) {
   if (path === '/api/admin/notify') {
     if (method === 'GET') {
       const settings = await readNotifySettings(env);
-      return json({ enabled: settings.enabled === true, to: typeof settings.to === 'string' ? settings.to : '', configured: !!env.RESEND_API_KEY });
+      return json({
+        enabled: settings.enabled === true,
+        to: typeof settings.to === 'string' ? settings.to : '',
+        from: resolveNotifyFrom(settings, env),
+        configured: !!env.RESEND_API_KEY,
+      });
     }
     if (method !== 'PUT') return json({ error: 'Method not allowed' }, 405, { Allow: 'GET, PUT' });
     let body; try { body = await request.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
@@ -542,14 +557,24 @@ export async function handleNotifyAdmin(request, env) {
     const toList = parseRecipients(to);
     if (toList.length > MAX_RECIPIENTS) return json({ error: '收件人最多 50 个' }, 400);
     if (to && !validRecipients(to)) return json({ error: '请填写有效的收件邮箱，多个地址用英文逗号分隔' }, 400);
-    await writeNotifySettings(env, { enabled: body.enabled, to });
-    return json({ ok: true, enabled: body.enabled, to });
+    const previous = await readNotifySettings(env);
+    let from = validNotifyFrom(previous.from);
+    if (Object.prototype.hasOwnProperty.call(body, 'from')) {
+      if (typeof body.from !== 'string') return json({ error: '网站通知邮箱必须是字符串' }, 400);
+      const candidate = body.from.trim();
+      if (candidate && !validNotifyFrom(candidate)) {
+        return json({ error: '网站通知邮箱格式不正确，请填写有效发件地址，例如：LOVE NEST <notify@example.com>' }, 400);
+      }
+      from = candidate;
+    }
+    await writeNotifySettings(env, { enabled: body.enabled, to, from });
+    return json({ ok: true, enabled: body.enabled, to, from: resolveNotifyFrom({ from }, env) });
   }
   if (path === '/api/admin/notify/test') {
     if (method !== 'POST') return json({ error: 'Method not allowed' }, 405, { Allow: 'POST' });
     const settings = await readNotifySettings(env);
     const result = await sendEmail(env, {
-      from: DEFAULT_FROM,
+      from: resolveNotifyFrom(settings, env),
       to: validRecipients(settings.to) || '',
       subject: '【测试】LOVE NEST 通知已发送成功',
       html: renderTestEmail(),
