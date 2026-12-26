@@ -41,6 +41,15 @@ npm run preview   # 本地启动 wrangler dev（需先 build）
 留言与回复通知通过 Resend 发送，需在 Worker 设置 `RESEND_API_KEY`；收件邮箱在后台右上角设置中维护。开启留言审核后，新留言或回复进入待审核状态会立即向管理员发送蜂蜜色审核提醒（按钮直达后台），审核通过后再发出玉色公开通知；直接公开的留言与回复使用珊瑚色通知。公开通知的按钮直达具体留言 `messages.php#comment_<id>` 或具体回复 `messages.php#reply_<parentId>_<replyId>`，邮件发送失败不会阻塞留言提交或审核。各类通知与连通性测试邮件共用暖色响应式卡片版式，并保留纯文本兜底。
 留言审核开关保存在 Durable Object 的 `settings` 表中：保存使用原子替换并在写入后回读校验；失败时后台会显示服务返回的具体原因，而不是误报为 GitHub 故障。后台 `loadModeration()` 返回加载 Promise，确保保存或审核后的提示不会被重新加载页面覆盖。
 
+## 图片与视频存储
+
+后台右上角 **设置 → 图片上传与图床** 可选择上传存储方式，图片和视频共用同一设置：
+
+- **主站内置图床**（默认）：沿用主站私有的 Hugging Face 上传通道，需要 Worker Secret `HF_TOKEN` 和 KV `IMGBED_KV`，不需要修改代码。
+- **独立 ImgBed 图床**：填写 ImgBed Worker 的访问域名（只填 `https://域名`，不带 `/file` 或参数）、上传 API 地址（留空默认为 `域名/upload`）和具有上传权限的 API Token。主站 Worker 会代理上传，文件进入所选 ImgBed 自己的存储渠道，图片与视频都由它返回的 `/file/...` 链接提供；不要求两个 Worker 共用同一个 KV。
+
+配置保存在 D1 `settings` 表的 `mediaStorage` 键，不写入 GitHub 内容或前台脚本。Token 使用由 `ADMIN_SESSION_SECRET` 派生的 AES-GCM 密钥加密后保存，管理接口只返回是否已保存，不会回显原文。更换 API 地址或轮换 `ADMIN_SESSION_SECRET` 后需要重新填写 Token。切换存储方式只影响之后上传的文件，已发布内容中的旧链接保持不变；内置上传要求文件先进入私有 Hugging Face 数据集，独立 ImgBed 则将其上传到自身存储并接受其访问策略。单次上传上限仍为 100 MiB。
+
 ## Workers Builds
 
 连接 GitHub 仓库，根目录使用本仓库根目录，构建命令用 `npm run build`，部署命令用 `npx wrangler deploy`。构建环境需提供 Python 3。部署包从仓库的 `assets/emoji/` 读取 OwO 清单和图像，不依赖表情缓存或运行时从素材站下载。13 个规范内容板块 `site/data/content/*.json` 纳入 Git，构建时由 `static_content.apply_snapshot()` 投影成静态 API 回退数据并随部署更新；线上编辑的即时生效来源是 D1。

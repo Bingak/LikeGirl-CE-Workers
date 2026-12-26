@@ -1,6 +1,7 @@
 /* 媒体上传传输层：登录态同源上传，存储 Token 只保留在 Worker。
- * 图片和视频都走一次 multipart 请求，由 Worker 直接写入私有 Hugging Face
- * 数据集；浏览器预先计算 SHA-256，供存储端的 LFS 协议校验文件。 */
+ * 图片和视频都走一次 multipart 请求；Worker 按后台设置直接写入内置
+ * Hugging Face 私有数据集，或代理到你配置的独立 ImgBed。
+ * 浏览器预先计算 SHA-256，供内置存储的 LFS 协议校验文件。 */
 (function () {
   'use strict';
 
@@ -60,7 +61,8 @@
   function isMediaUrl(value) {
     try {
       var url = new URL(value);
-      return url.protocol === 'https:' && url.hostname === 'img.lonelybing.top';
+      return url.protocol === 'https:' && !url.username && !url.password &&
+        url.pathname.indexOf('/file/') === 0 && url.pathname.length > '/file/'.length;
     } catch (_) { return false; }
   }
 

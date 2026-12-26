@@ -646,7 +646,7 @@ export default {
         // The admin UI must be able to render the uploaded thumbnails/previews that
         // live on the image host, otherwise the editor shows a broken image even
         // though the upload succeeded.
-        'Content-Security-Policy': "default-src 'none'; script-src 'self' blob: https://webapi.amap.com https://restapi.amap.com https://challenges.cloudflare.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://webapi.amap.com; connect-src 'self' https://webapi.amap.com https://restapi.amap.com https://*.amap.com https://challenges.cloudflare.com https://img.lonelybing.top; img-src 'self' blob: data: https://*.amap.com https://webapi.amap.com https://restapi.amap.com https://img.lonelybing.top; frame-src https://challenges.cloudflare.com; media-src 'self' blob: https://img.lonelybing.top; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+        'Content-Security-Policy': "default-src 'none'; script-src 'self' blob: https://webapi.amap.com https://restapi.amap.com https://challenges.cloudflare.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://webapi.amap.com; connect-src 'self' https://webapi.amap.com https://restapi.amap.com https://*.amap.com https://challenges.cloudflare.com https://img.lonelybing.top; img-src 'self' blob: data: https:; frame-src https://challenges.cloudflare.com; media-src 'self' blob: https:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
       });
     }
 
