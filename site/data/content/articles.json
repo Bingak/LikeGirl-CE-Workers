@@ -1,1 +1,88 @@
-[]
+[
+  {
+    "id": 9001,
+    "title": "【测试】第一次一起看海",
+    "author": "Boy",
+    "date": "2025-06-18",
+    "summary": "这是我们第一次一起看海，从黄昏一直坐到路灯亮起。",
+    "cover": "/Style/img/CardBg.jpg",
+    "city": "厦门",
+    "location": "厦门 · 环岛路",
+    "mood": "雀跃",
+    "weather": "晴 28℃",
+    "music": {
+      "name": "测试用背景音乐",
+      "author": "Sample",
+      "url": "https://interactive-examples.mdn.mozilla.net/media/cc0-audio/t-rex-roar.mp3",
+      "cover": "/Style/img/music-cover-default.webp"
+    },
+    "bodyHtml": "<h2>出发</h2><p>这是一篇用于验证文章详情页排版的<strong>测试文章</strong>，正文里的姓名、地点与照片都不是真实个人信息。</p><blockquote>海风很大，说的话却都听得很清楚。</blockquote><h3>当天做过的事</h3><ul><li>下午四点出门，坐了两站公交</li><li>在便利店买了两瓶水</li><li>看完日落才回家</li></ul><p>下面这张图用来验证图片的圆角与自适应宽度：</p><img src=\"/Style/img/animals.webp\" alt=\"测试配图\"><p>如果这张配图能正常显示、并且不会超出正文宽度，说明图片样式没问题。</p>",
+    "coords": [
+      null,
+      null
+    ]
+  },
+  {
+    "id": 9002,
+    "title": "【测试】深夜的一碗面",
+    "author": "Girl",
+    "date": "2025-07-02",
+    "summary": "加班到十一点，回家路上买的一碗热汤面。",
+    "cover": "",
+    "city": "杭州",
+    "location": "",
+    "mood": "想家",
+    "weather": "小雨 18℃",
+    "music": null,
+    "bodyHtml": "<p>这是一篇没有封面、没有音乐的测试文章，用来确认：当封面与音乐留空时，详情页不会出现空白占位。</p><p>正文里故意放了 <del>被划掉的话</del> 与 <ins>补上的话</ins>，还有一段代码：</p><pre><code>console.log(\"hello, test article\");</code></pre><p>如果这些元素的样式都正常，说明正文渲染链路可用。</p>"
+  },
+  {
+    "id": 9003,
+    "title": "【测试】周末的空房间",
+    "author": "Boy",
+    "date": "2025-08-09",
+    "summary": "",
+    "cover": "",
+    "city": "上海",
+    "location": "",
+    "mood": "",
+    "weather": "",
+    "music": "",
+    "bodyHtml": "<p>这篇用来验证三件事：没有摘要时自动截取正文、表格可以横向滚动、危险标签会被清理。</p><table><thead><tr><th>时间</th><th>做的事</th></tr></thead><tbody><tr><td>09:00</td><td>起床</td></tr><tr><td>14:00</td><td>整理房间</td></tr><tr><td>21:00</td><td>写这篇测试</td></tr></tbody></table><details><summary>点开看补充说明</summary><p>详情区块展开正常。</p></details><hr><p>下面这段本应被清理：<script>alert('xss')</script><img src=\"/Style/img/animals.webp\" onerror=\"alert('xss')\" alt=\"带事件的图片\"></p>",
+    "coords": [
+      null,
+      null
+    ]
+  },
+  {
+    "id": 9004,
+    "title": "【测试】关于这座城市的四个瞬间",
+    "author": "Girl",
+    "date": "2025-12-01",
+    "summary": "随手记下的几个小片段，用来验证摘要、列表卡片与上下篇导航。",
+    "cover": "",
+    "city": "成都",
+    "location": "成都 · 玉林",
+    "mood": "平静",
+    "weather": "阴 12℃",
+    "music": null,
+    "bodyHtml": "<ol><li>清晨的豆浆摊，老板记得每个人的口味。</li><li>中午的巷子很安静，只有麻雀在叫。</li><li>傍晚下起小雨，伞面上的水珠排成一条线。</li><li>夜里路过便利店，灯亮得像一个小岛。</li></ol><p>这一篇的日期最新，应该出现在列表最前面，并在其他文章的「上一篇」里出现。</p>"
+  },
+  {
+    "id": 9005,
+    "title": "testtest",
+    "author": "Bing",
+    "date": "2026-12-26",
+    "summary": "test",
+    "cover": "https://img.lonelybing.top/file/Love/QingDan/1798266452180_8b7fb4e630b9.webp",
+    "city": "邯郸市",
+    "location": "邯郸市",
+    "coords": [
+      114.53915,
+      36.625849
+    ],
+    "mood": "快乐",
+    "weather": "晴 3°",
+    "bodyHtml": "<b>梵蒂冈梵蒂冈梵蒂冈</b><div><i>就赶紧滚回家挂机g</i></div><div><u>对方更好的61对话和</u></div><div><span data-lg-hidden=\"1\">6165过后就会感觉</span></div><div><br></div><div><img src=\"https://img.lonelybing.top/file/Love/QingDan/1798268138696_0692666115c1.webp\" alt=\"\"><br></div><blockquote>56464654</blockquote><blockquote>535543543</blockquote><blockquote>453434</blockquote>"
+  }
+]
